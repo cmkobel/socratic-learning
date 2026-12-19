@@ -410,7 +410,8 @@
   const ready = on => {
     const last = document.querySelector('meta[name="progress"]')?.content === 'End';
     onward.disabled = !on;
-    onward.textContent = on ? 'Next board →' : last ? 'The session is complete' : 'Next board: being prepared…';
+    onward.textContent = on ? 'Next board →' : last ? 'The session is complete'
+      : window.socraticDemo?.last ? 'The end of the demo' : 'Next board: being prepared…';  // canvas/demo.py
   };
   ready(false);
   document.addEventListener('DOMContentLoaded', () => ready(!onward.disabled));  // the meta is parsed now

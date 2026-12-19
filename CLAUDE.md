@@ -27,7 +27,7 @@ job (`/socratic <topic>`), and its rules are in the skill, not here. The reposit
   Bash tool's PATH when the plugin is enabled).
 - `canvas/`: `server.py` (standard library only), `viewer.html`, `board.js` (components, charts, the layout
   lint, `board.selftest()`), `harness.js` (a board headless with no server, for `socratic-selftest`),
-  `intro.html` and `end.html` (copied into every session), `demo.py` (the examples as a static site with no server:
+  `intro.html` and `end.html` (copied into every session), `demo.py` (the examples' question boards as a static site with no server:
   the viewer reads its board list from the page, and a stand-in ahead of board.js keeps what a visitor does in their
   tab; `.github/workflows/pages.yml` builds it on GitHub Pages at every push the mirror receives).
 - `package.json`, `package-lock.json`: the one Node dependency, Playwright, pinned, for the board test.
@@ -69,7 +69,7 @@ job (`/socratic <topic>`), and its rules are in the skill, not here. The reposit
   a port, so outside the sandbox). All its checks must pass.
 - A change to `canvas/viewer.html`, `board.js` or `server.py`'s `inject` also reaches the demo: build it with
   `python3 canvas/demo.py <dir>`, serve `<dir>` under a subpath (`python3 -m http.server`, as GitHub Pages serves
-  `/socratic-learning/`) and click through it; nothing may be POSTed, and the end board shows what you did.
+  `/socratic-learning/`) and click through it; nothing may be POSTed, and a board reloaded shows what you did on it.
 - The OpenCode adapter reads the same files, so it needs no edit when a rule changes. After touching it, check
   it loads: open OpenCode in this checkout, then `opencode api get '/api/skill?location[directory]='$PWD` lists
   `socratic`, and `/api/command` and `/api/agent` list the command and `board-builder` (`mode: subagent`).

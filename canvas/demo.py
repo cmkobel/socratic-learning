@@ -4,15 +4,16 @@
     python3 canvas/demo.py OUT [EXAMPLE ...]   # default: every examples/*/ that has boards
 
 OUT/index.html names the examples. OUT/<example>/ is the viewer with the board list in the page (no stream), board.js,
-and the boards as the server serves them (server.inject, board.js by a path relative to the board), each with a stand-in
-for the server ahead of board.js (STAND_IN): what a visitor does is kept in their tab and sent nowhere, and the end board
-reads it back as the session's record. No events.jsonl goes in, so every board starts unanswered.
+and the example's question boards (question_boards: no intro, warm-up or end board) as the server serves them (server.inject, board.js by a path relative to the board), each with a stand-in
+for the server ahead of board.js (STAND_IN): what a visitor does is kept in their tab and sent nowhere, and a board
+loaded again shows it. No events.jsonl goes in, so every board starts unanswered.
 
 The GitHub mirror's Pages workflow (.github/workflows/pages.yml) runs this on every push to main. Standard library only.
 """
 
 import html
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -28,11 +29,12 @@ NOTE = ("A demo: one example session's boards, its learner simulated, running in
         "them. What you do on them stays in this tab and is sent nowhere.")
 
 # Ahead of board.js on every board: the server, played in the page. What the visitor does is kept in this tab
-# (sessionStorage, shared by the viewer's frames) and never sent: the end board reads it back as the session's record,
-# and a board loaded again gets its own past, as the server would put it in. `socraticDemo` is the flag board.js
-# reads where a reply would claim something reached Claude (the sketch pad's Send).
+# (sessionStorage, shared by the viewer's frames) and never sent: a board loaded again gets its own past, as the server
+# would put it in, and an end board would read it back as the session's record. `socraticDemo` is what board.js reads
+# where a session's words would be untrue: the sketch pad's Send (nothing reaches Claude), and the last board's ending
+# (`last`: the demo ends there, with no board being prepared). LAST is filled in per board.
 STAND_IN = """<script>
-window.socraticDemo = true;
+window.socraticDemo = {last: LAST};
 (() => {
   const KEY = 'socratic-demo:events';
   const load = () => { try { const a = JSON.parse(sessionStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
@@ -93,16 +95,38 @@ def about(example):
     return topic, goal
 
 
+def question_boards(example):
+    """The boards a visitor plays: the questions. The intro (progress Start) and the end board (progress End) are the
+    session's frame, and the warm-up (the one board with a list of beliefs) is not scored, so a visitor gains nothing
+    from them (the creator, 2026-12-19: "No point in showing the warm up board that isn't gauged anyway")."""
+    out = []
+    for path in server.board_paths(example):
+        text = path.read_text(errors="replace")
+        meta = server.BoardMeta()
+        meta.feed(text[:8192])
+        if meta.meta.get("progress") in ("Start", "End") or re.search(r'class="[^"]*\bbeliefs\b', text):
+            continue
+        out.append(path)
+    return out
+
+
 def build_example(example, out):
     site = out / example.name
     (site / "s" / "boards").mkdir(parents=True)
     shutil.copy(HERE / "board.js", site / "board.js")
     if (example / "assets").is_dir():
         shutil.copytree(example / "assets", site / "s" / "assets")
-    for path in server.board_paths(example):
-        page = server.inject(path.read_text(errors="replace"), src="../../board.js", before=STAND_IN)
+    paths = question_boards(example)
+    for path in paths:
+        stand_in = STAND_IN.replace("LAST", "true" if path == paths[-1] else "false")
+        page = server.inject(path.read_text(errors="replace"), src="../../board.js", before=stand_in)
         (site / "s" / "boards" / path.name).write_text(page, encoding="utf-8")
-    listing = {"session": example.name, "status": "Demo", "note": NOTE, "boards": server.boards(example)}
+    # Each question keeps its number in the session (the warm-up was Q1), so the header agrees with the board's title.
+    framed = [b for b in server.boards(example) if b["progress"] not in ("Start", "End")]
+    for i, b in enumerate(framed, 1):
+        b["progress"] = b["progress"] or f"Q{i} of {len(framed)}"
+    names = {p.name for p in paths}
+    listing = {"session": example.name, "status": "Demo", "note": NOTE, "boards": [b for b in framed if b["name"] in names]}
     viewer = (HERE / "viewer.html").read_text()
     assert viewer.count("</head>") == 1
     viewer = viewer.replace("</head>", script_json("static-session", listing) + "\n</head>")
@@ -112,7 +136,7 @@ def build_example(example, out):
 
 def landing(entries):
     items = "\n".join(
-        f'<li><a href="{html.escape(name)}/"><b>{html.escape(topic)}</b></a> · {n} boards'
+        f'<li><a href="{html.escape(name)}/"><b>{html.escape(topic)}</b></a> · {n} questions'
         + (f'<br><span class="goal">The learner\'s goal: {html.escape(goal)}</span>' if goal else "") + "</li>"
         for name, topic, goal, n in entries)
     return f"""<!doctype html>
@@ -165,7 +189,7 @@ def main():
     for example in examples:
         n = build_example(example, out)
         entries.append((example.name, *about(example), n))
-        print(f"demo: {example.name}: {n} boards", flush=True)
+        print(f"demo: {example.name}: {n} question boards", flush=True)
     (out / "index.html").write_text(landing(entries), encoding="utf-8")
 
 
