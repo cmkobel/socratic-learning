@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q7: what do the components mean in real tissue?</title>
+<meta name="kind" content="toy">
+<meta name="source" content="Toy strip of 60 bins at positions 0 to 1 along one tissue axis and 29 genes, all parameters invented: gene g peaks at position −0.2 + 0.05·g (g = 0 … 28), count = max(0, 10·exp(−(x − peak)² / (2w²)) + 0.3·z), z standard normal from board.rng(7); each bin then divided by its total and multiplied by the mean total (per-bin normalisation). The slider sets the bump width w from 0.05 to 0.20 of the axis (default 0.15). PCA: centred, sample covariance (divided by n − 1), eigenvectors by Jacobi rotation; signs fixed so PC1 rises with position, PC2 is positive mid-axis and PC3 positive at position 0. Measured in node: at w = 0.15, PC1 52.7%, PC2 29.9%, PC3 11.5% of the variance; r(PC1, PC2) = 0.000; r(PC2, PC1²) = −0.81; PC1, PC2, PC3 change sign 1, 2 and 3 times along the axis at every width; at w = 0.05, 18.9%, 16.6%, 14.8%, r(PC2, PC1²) = −0.32; at w = 0.20, 65.2%, 26.6%, 6.4%, −0.94. Sources: Novembre &amp; Stephens 2008, Nat. Genet. 40:646–649, doi:10.1038/ng.139 (sinusoidal components and the horseshoe in a 1-D habitat; the transfer to a tissue axis is this toy's, not from a spatial paper); Shlens 2014, arXiv:1404.1100 (PCA removes only second-order dependence).">
+<style>
+  ul.ctx { margin: 0 0 10px; padding-left: 20px; max-width: 46em; }
+  ul.ctx li { margin: 3px 0; }
+  .fig svg { display: block; width: 100%; height: auto; }
+  .fig text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); }
+  .fig text.lab { font-weight: 600; fill: var(--ink); }
+  .fig text.q { font: 600 40px system-ui, sans-serif; fill: var(--ink); }
+  #fig-setup { margin: 4px 0 10px; max-width: 720px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin: 6px 0 8px; }
+  .controls label { font-size: 14px; color: var(--ink-2); }
+  .controls input[type=range] { width: 240px; vertical-align: middle; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; }
+  #fig-waves { flex: 1 1 420px; min-width: 280px; margin: 4px 0; }
+  #fig-arch { flex: 0 1 360px; min-width: 260px; margin: 4px 0; }
+  .readout { font-variant-numeric: tabular-nums; margin: 6px 0; max-width: 46em; min-height: 2lh; }
+  .ramp { display: inline-block; width: 70px; height: 9px; border-radius: 2px; vertical-align: middle;
+          background: linear-gradient(to right, var(--seq-lo), var(--seq-hi)); }
+  details.twin + p.muted { margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Q7: what do the components mean in real tissue?</h1>
+
+<section class="step" id="s-recall">
+  <div class="recall" data-id="r7-closest">
+    <p><b>Without looking back:</b> PC1 is also the line the bins lie closest to. Closest in what sense, and why is
+       that the same line as the one with the most spread along it?</p>
+    <div class="answer">
+      <ol class="units">
+        <li>Closest at right angles to the line (perpendicular distance), not vertically, as a trend line measures
+            its misses.</li>
+        <li>Each bin's squared distance from the centre splits into (distance along the line)² + (distance across
+            it)², and that total is fixed for each bin whatever the line.</li>
+        <li>So the line with the most spread along it leaves the least across it: the same line wins both ways.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="step" id="s-predict">
+  <h2>Genes that fade with distance</h2>
+  <ul class="ctx">
+    <li>60 bins in a row along one axis of a tissue, say a root from its tip (position 0) upward (position 1), and
+        29 genes. Each gene peaks at its own position and fades smoothly on either side: a bump, the same shape
+        and width for every gene. Expression that changes smoothly along an axis like this is a
+        <b>gradient</b>. There are no distinct regions and no boundaries, only small random noise on each count.</li>
+    <li>Each bin's counts are divided by the bin's total (per-bin normalisation), so every bin has the same
+        total count.</li>
+    <li>The mechanism in one line: two bins close together share the genes that peak near them; two far apart
+        share almost none. So how alike two bins are falls with the distance between them, and nothing else.</li>
+    <li>PCA as before: centre each gene, PC1 is the direction with the most spread, PC2 the most spread left at
+        right angles to it, and a bin's score is Σ loading × (count − mean).</li>
+    <li>An <b>arch</b> is points lying along a curved band, like an upside-down U; when its two ends curl back
+        inward it is called a <b>horseshoe</b>.</li>
+  </ul>
+  <figure class="fig" id="fig-setup">
+    <svg id="setup" viewBox="0 0 720 300" role="img" aria-label="Left: five of the 29 genes as smooth bumps peaking at positions 0, 0.25, 0.5, 0.75 and 1 along the tissue axis, with the 60 bins below as squares shaded from pale at the tip to dark at the top. Right: an empty plot of PC1 against PC2 with a question mark where the bins should be."></svg>
+    <figcaption>Left: five of the 29 genes along the axis, and the 60 bins below them, shaded by position (pale at
+      the tip, dark at the top). Right: the bins' PC1 against PC2 scores, still unknown.</figcaption>
+  </figure>
+  <p><b>What shape do the 60 bins make in a plot of PC1 against PC2?</b> Choose below.</p>
+  <div class="predict" data-id="q7-shape">
+    <button data-value="line">A straight line, the bins in order along it</button>
+    <button data-value="clusters">Two separate clusters, one for each half of the axis</button>
+    <button data-value="arch" data-correct>An arch (a horseshoe), the bins in order along it</button>
+    <button data-value="blob">A round blob, with no order to the bins</button>
+  </div>
+</section>
+
+<section class="step" id="s-observe">
+  <h2>Change the bump width</h2>
+  <p><b>On the board:</b> drag the bump width from narrow to wide. Narrow bumps mean that how alike two bins are
+     falls off fast with distance. Watch the three components along the axis, and the bins in PC1 against PC2.</p>
+  <div class="controls">
+    <label>bump width <b id="vW" style="min-width: 4ch">15%</b> of the axis <input type="range" id="W" min="5" max="20" step="1" value="15" aria-label="bump width, 5 to 20 percent of the axis"></label>
+  </div>
+  <div class="row">
+    <figure id="fig-waves">
+      <div class="legend"><span data-key="--s1">PC1</span> <span data-key="--s2 dash">PC2</span> <span data-key="--s3">PC3</span></div>
+      <canvas id="plot-waves" class="plot" role="img" aria-label="Each bin's PC1, PC2 and PC3 scores against its position along the tissue axis"></canvas>
+      <figcaption>Each bin's scores against its position along the axis. Hover for a bin's three scores.</figcaption>
+    </figure>
+    <figure id="fig-arch">
+      <div class="legend"><span><i class="ramp"></i> position: tip → top</span></div>
+      <canvas id="plot-arch" class="plot" role="img" aria-label="The 60 bins' PC1 score against their PC2 score, both axes on the same scale, each bin shaded by its position"></canvas>
+      <figcaption>The 60 bins, PC1 against PC2, both axes on the same scale, shaded by position. Hover a bin.</figcaption>
+    </figure>
+  </div>
+  <p class="readout" id="r-var"></p>
+  <p class="readout" id="r-r"></p>
+  <details class="twin"><summary>Table view: the components at four widths (optional)</summary><table id="table-w"></table></details>
+  <p class="muted">A toy: 60 bins and 29 genes, all numbers invented (provenance above).</p>
+  <p><button class="primary" data-next>Next: show me</button></p>
+</section>
+
+<section class="step" id="s-showme">
+  <h2>Show me</h2>
+  <p>A Xenium section of mouse small intestine, binned. A colleague takes the bins along each villus, from the
+     crypt (the pocket at its base, where cells divide) to the villus tip, log-normalises them and runs PCA. PC1
+     runs from crypt to tip. PC2 is high in mid-villus bins and low at both ends, and PC1 against PC2 is an arch.
+     The colleague writes: "PC2 reveals a distinct mid-villus cell population."</p>
+  <p><b>Which reply can you defend?</b> Choose on the board.</p>
+  <div class="showme" data-id="q7-villus">
+    <button data-nudge="Total count per bin can drive a component, but on the board every bin had the same total before PCA, and PC2 was still high mid-axis. What in the toy made it?">It is a total-count effect: divide each bin by its total and the mid-villus PC2 goes away</button>
+    <button data-nudge="On the board r(PC1, PC2) was 0.00, yet PC2 was highest exactly at the middle positions. What does r = 0 rule out: any relation, or only a straight-line one?">It cannot be about position: PC2 has r = 0 with PC1, and PC1 is crypt-to-tip position</button>
+    <button data-correct>Not shown yet: a smooth gradient alone gives this PC2 and arch; a zone needs a sharp edge</button>
+    <button data-nudge="The toy had no zone at all, only genes fading with distance, and PC2 still took about 30% of the variance. What does PC2's size say about a zone, then?">Yes: PC2 is the second-strongest signal in the bins, so a real mid-villus zone is behind it</button>
+    <div class="answer"><p><b>A smooth gradient predicts exactly this.</b> When how alike two samples are falls with
+      the distance between them, the components are waves of rising frequency along the axis, and PC1 against PC2
+      is a horseshoe (Novembre &amp; Stephens 2008, for genomes along a one-dimensional habitat; the move to a
+      tissue axis is this board's toy). So a mid-villus PC2 and an arch are what to expect with no zone at all.
+      To claim one, show what a gradient does not give: a sharp boundary along the axis, marker genes that switch
+      on in the middle, or a PC2 shaped differently from the wave a gradient predicts.</p></div>
+  </div>
+  <p><button class="primary" data-next>Next: explain it</button></p>
+</section>
+
+<section class="step" data-where="terminal">
+  <h2>Explain it</h2>
+  <p><b>On the board, PC1 and PC2 had r = 0.00 across the bins, yet the arch lets you read a bin's PC2 off its PC1.
+     How can both be true?</b></p>
+  <details class="hint" data-unlock="90"><summary>Hint 1</summary>
+    <p>Look at the arch at the default width: as PC1 goes from left to right, PC2 first rises, then falls. Fit one
+       straight line through all of it: which way does it tilt? And what does r measure, any relation or only a
+       straight-line one?</p></details>
+  <details class="hint" data-unlock="180"><summary>Hint 2</summary>
+    <p>r (correlation) measures only a straight-line relation. PCA makes the scores uncorrelated, and removes only
+       that second-order dependence; a curved one stays. Uncorrelated is not <b>independent</b> (knowing one tells
+       you nothing about the other) (Shlens 2014). The curve itself is what a gradient predicts: when similarity
+       falls with distance, the covariance depends only on how far apart two positions are, and its eigenvectors
+       are sinusoids: PC1 a half-wave, PC2 a full wave (Novembre &amp; Stephens 2008).</p></details>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// ---- the toy, as simulated in node ----
+const N = 60, G = 29, H = 10, SD = 0.3, R = board.rng(7), Z = [];
+for (let i = 0; i < N; i++) { Z.push([]); for (let g = 0; g < G; g++) Z[i].push(R.gauss()); }
+const POS = Array.from({length: N}, (_, i) => i / (N - 1)), MU = Array.from({length: G}, (_, g) => -0.2 + 0.05 * g);
+const sum = a => a.reduce((s, x) => s + x, 0);
+const corr = (a, b) => { const ma = sum(a) / a.length, mb = sum(b) / b.length; let ab = 0, aa = 0, bb = 0;
+  a.forEach((x, i) => { ab += (x - ma) * (b[i] - mb); aa += (x - ma) ** 2; bb += (b[i] - mb) ** 2; });
+  return ab / Math.sqrt(aa * bb); };
+function jacobi(A) {   // symmetric eigendecomposition, largest eigenvalue first
+  const n = A.length; A = A.map(r => r.slice()); const V = A.map((r, i) => r.map((_, j) => i === j ? 1 : 0));
+  for (let sw = 0; sw < 100; sw++) {
+    let off = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += A[p][q] ** 2;
+    if (off < 1e-20) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(A[p][q]) < 1e-15) continue;
+      const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+      const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const x = A[k][p], y = A[k][q]; A[k][p] = c * x - s * y; A[k][q] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = A[p][k], y = A[q][k]; A[p][k] = c * x - s * y; A[q][k] = s * x + c * y; }
+      for (let k = 0; k < n; k++) { const x = V[k][p], y = V[k][q]; V[k][p] = c * x - s * y; V[k][q] = s * x + c * y; }
+    }
+  }
+  const ev = A.map((r, i) => r[i]), idx = ev.map((_, i) => i).sort((a, b) => ev[b] - ev[a]);
+  return {vals: idx.map(i => ev[i]), vecs: idx.map(i => V.map(r => r[i]))};
+}
+function model(w) {
+  const raw = POS.map((x, i) => MU.map((m, g) => Math.max(0, H * Math.exp(-((x - m) ** 2) / (2 * w * w)) + SD * Z[i][g])));
+  const tot = raw.map(sum), mt = sum(tot) / N, X = raw.map((r, i) => r.map(v => v / tot[i] * mt));
+  const mean = MU.map((_, g) => sum(X.map(r => r[g])) / N), C = X.map(r => r.map((v, g) => v - mean[g]));
+  const S = MU.map((_, a) => MU.map((_, b) => sum(C.map(r => r[a] * r[b])) / (N - 1)));
+  const {vals, vecs} = jacobi(S), tr = sum(vals);
+  const sc = vecs.slice(0, 3).map(v => C.map(r => r.reduce((t, x, g) => t + x * v[g], 0)));
+  const flip = (s, sg) => { if (sg < 0) s.forEach((_, i) => { s[i] = -s[i]; }); };
+  flip(sc[0], sum(sc[0].map((v, i) => v * (POS[i] - 0.5))));
+  flip(sc[1], sum(sc[1].slice(N / 2 - 5, N / 2 + 5)));
+  flip(sc[2], sum(sc[2].slice(0, 10)));
+  return {w, sc, ve: vals.slice(0, 3).map(v => v / tr), r12: corr(sc[0], sc[1]), rsq: corr(sc[1], sc[0].map(x => x * x))};
+}
+const CACHE = {}, at = k => CACHE[k] || (CACHE[k] = model(k / 100));
+const pct = v => (100 * v).toFixed(1) + '%';
+const r2 = v => board.num(Math.abs(v) < 0.005 ? 0 : v, 2);
+
+// sequential shade by position, from the palette's --seq-lo to --seq-hi
+const hex = h => { h = h.replace('#', ''); if (h.length === 3) h = [...h].map(c => c + c).join('');
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+const shade = t => { const a = hex(board.css('--seq-lo')), b = hex(board.css('--seq-hi'));
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`; };
+
+// ---- the setup figure (predict step): five genes, the bins, and the question ----
+(() => {
+  const svg = $('setup'), x0 = 40, W = 330, base = 200, top = 40, w = 0.15;
+  const X = v => x0 + v * W, Y = v => base - v / H * (base - top - 20);
+  let s = `<text class="lab" x="${x0}" y="22">along the tissue axis</text>`
+    + `<line x1="${x0}" y1="${base}" x2="${x0 + W}" y2="${base}" stroke="var(--axis)"/>`
+    + `<text x="${x0 + 4}" y="${top + 4}">↑ count</text>`;
+  [0, 0.25, 0.5, 0.75, 1].forEach(m => {
+    const pts = Array.from({length: 101}, (_, k) => { const x = k / 100;
+      return `${X(x).toFixed(1)},${Y(H * Math.exp(-((x - m) ** 2) / (2 * w * w))).toFixed(1)}`; });
+    s += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--ink-2)" stroke-width="1.6"/>`;
+  });
+  s += `<text x="${X(0.5)}" y="${top + 4}" text-anchor="middle">5 of the 29 genes</text>`;
+  const bw = W / N;
+  for (let i = 0; i < N; i++)
+    s += `<rect x="${(x0 + i * bw + 0.5).toFixed(1)}" y="${base + 10}" width="${(bw - 1).toFixed(1)}" height="14" rx="1" style="fill: color-mix(in srgb, var(--seq-hi) ${(100 * i / (N - 1)).toFixed(0)}%, var(--seq-lo))"/>`;
+  s += `<text x="${x0}" y="${base + 42}">tip (0)</text><text x="${x0 + W}" y="${base + 42}" text-anchor="end">top (1)</text>`
+    + `<text x="${X(0.5)}" y="${base + 42}" text-anchor="middle">60 bins</text>`;
+  const px = 450, py = 30, S = 230;
+  s += `<text class="lab" x="${px}" y="22">PC1 against PC2</text>`
+    + `<rect x="${px}" y="${py}" width="${S}" height="${S}" fill="none" stroke="var(--grid)"/>`
+    + `<line x1="${px}" y1="${py + S / 2}" x2="${px + S}" y2="${py + S / 2}" stroke="var(--axis)"/>`
+    + `<line x1="${px + S / 2}" y1="${py}" x2="${px + S / 2}" y2="${py + S}" stroke="var(--axis)"/>`
+    + `<text x="${px + S}" y="${py + S + 16}" text-anchor="end">PC1 →</text>`
+    + `<text x="${px + 4}" y="${py + 14}">↑ PC2</text>`
+    + `<text class="q" x="${px + S / 2 + 34}" y="${py + S / 2 - 26}" text-anchor="middle">?</text>`
+    + `<text x="${px + S / 2 + 34}" y="${py + S / 2 + 34}" text-anchor="middle">the 60 bins = ?</text>`;
+  svg.innerHTML = s;
+})();
+
+// ---- the observe step ----
+let K = 15;
+const L = 24, TICKS = [-20, -10, 0, 10, 20];
+const waves = board.plot($('plot-waves'), {
+  width: 520, height: 300, margin: {l: 48, r: 16, t: 14, b: 40}, x: [0, 1], y: [-L, L], radius: 14, snap: 'x',
+  points: () => POS.map((x, i) => ({x, y: at(K).sc[0][i], i})),
+  tip: q => { const m = at(K); return [`bin **${q.i + 1}** · position **${q.x.toFixed(2)}**`,
+    {text: `PC1 **${board.num(m.sc[0][q.i], 1)}**`, key: '--s1'}, {text: `PC2 **${board.num(m.sc[1][q.i], 1)}**`, key: '--s2'},
+    {text: `PC3 **${board.num(m.sc[2][q.i], 1)}**`, key: '--s3'}]; },
+  draw(c, p) {
+    const m = at(K);
+    p.axes({x: {ticks: [0, 0.25, 0.5, 0.75, 1], label: 'position along the axis, tip → top', fmt: v => String(v)},
+            y: {ticks: TICKS, label: '↑ score', fmt: v => board.num(v, 0)}});
+    p.line(POS.map((x, i) => [x, m.sc[2][i]]), {token: '--s3', width: 2});
+    p.line(POS.map((x, i) => [x, m.sc[1][i]]), {token: '--s2', width: 2, dash: [6, 4]});
+    p.line(POS.map((x, i) => [x, m.sc[0][i]]), {token: '--s1', width: 2});
+    if (p.hover != null) [0, 1, 2].forEach(k => p.mark(POS[p.hover], m.sc[k][p.hover], {token: `--s${k + 1}`, r: 4, lift: true}));
+  },
+});
+const arch = board.plot($('plot-arch'), {
+  width: 360, height: w => w - 8, margin: {l: 48, r: 14, t: 14, b: 40}, x: [-L, L], y: [-L, L], radius: 10,
+  points: () => { const m = at(K); return POS.map((x, i) => ({x: m.sc[0][i], y: m.sc[1][i], i})); },
+  tip: q => [`bin **${q.i + 1}** · position **${POS[q.i].toFixed(2)}**`, `PC1 **${board.num(q.x, 1)}** · PC2 **${board.num(q.y, 1)}**`],
+  draw(c, p) {
+    const m = at(K);
+    p.axes({x: {ticks: TICKS, label: 'PC1 →', fmt: v => board.num(v, 0)}, y: {ticks: TICKS, label: '↑ PC2', fmt: v => board.num(v, 0)}});
+    const ctx = p.ctx, ring = board.css('--surface'), ink = board.css('--ink');
+    POS.forEach((t, i) => {
+      const lift = p.hover === i, r = lift ? 5.5 : 4;
+      ctx.beginPath(); ctx.arc(p.X(m.sc[0][i]), p.Y(m.sc[1][i]), r, 0, 2 * Math.PI);
+      ctx.strokeStyle = lift ? ink : ring; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = shade(t); ctx.fill();
+    });
+  },
+});
+board.table($('table-w'), ['bump width', 'PC1', 'PC2', 'PC3', 'r(PC1, PC2)', 'r(PC2, PC1²)'],
+  [5, 10, 15, 20].map(k => { const m = at(k);
+    return [k + '%', pct(m.ve[0]), pct(m.ve[1]), pct(m.ve[2]), r2(m.r12), r2(m.rsq)]; }));
+
+function update() {
+  const m = at(K);
+  $('vW').textContent = K + '%';
+  board.text($('r-var'), `Share of the total variance: PC1 **${pct(m.ve[0])}**, PC2 **${pct(m.ve[1])}**, PC3 **${pct(m.ve[2])}**.`);
+  board.text($('r-r'), `Across the 60 bins, r(PC1, PC2) = **${r2(m.r12)}**. Yet r between PC2 and PC1 squared = **${r2(m.rsq)}**.`);
+  waves.render(); arch.render();
+}
+$('W').addEventListener('input', () => { K = Number($('W').value); board.tally('width', {w: K / 100}); update(); });
+$('s-observe').addEventListener('reveal', update);
+update();
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+#!/bin/sh
+# Install what the headless board test needs, once per machine: the pinned Playwright (package.json; Claude Code
+# installs it by itself with the plugin) and Playwright's headless Chromium (~100 MB, which no plugin install can
+# fetch: Claude Code installs dependencies with npm scripts off). `socratic-canvas start` runs this in the
+# background when the browser is missing, so a first session needs nothing by hand (2026-12-19).
+# It downloads, and Claude Code's sandbox blocks the download: run it in your own terminal, or `! socratic-setup`.
+#
+#   socratic-setup           # install what is missing
+#   socratic-setup --check   # say what is ready and what is not; downloads nothing
+#                            # exit 0: ready; 1: socratic-setup would fix it; 2: install Python 3 or Node.js by hand
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+check() {
+  fix=0 hand=0
+  if command -v python3 >/dev/null 2>&1; then
+    echo "python3     ok, $(python3 -c 'import platform; print(platform.python_version())')"
+  else
+    echo "python3     missing: install Python 3 (the canvas server)"; hand=1
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    echo "node        missing: install Node.js 20 or newer (the board test)"; hand=1
+  else
+    v=$(node -p process.versions.node)
+    if [ "${v%%.*}" -ge 20 ]; then echo "node        ok, $v"
+    else echo "node        $v is too old: install Node.js 20 or newer (Playwright needs it)"; hand=1
+    fi
+  fi
+  if [ $hand = 0 ]; then
+    want=$(node -p "require('./package.json').dependencies.playwright")
+    have=$(node -p "try { require('./node_modules/playwright/package.json').version } catch { '' }")
+    if [ "$have" = "$want" ]; then
+      echo "playwright  ok, $have"
+      where=$(node node_modules/playwright/cli.js install --dry-run chromium-headless-shell 2>/dev/null |
+              sed -n 's/^ *Install location: *//p' | head -1)
+      if [ -n "$where" ] && [ -e "$where/INSTALLATION_COMPLETE" ]; then echo "chromium    ok, $where"
+      else echo "chromium    missing: Playwright's headless Chromium (~100 MB), socratic-setup downloads it"; fix=1
+      fi
+    else
+      echo "playwright  ${have:-missing}, want $want: socratic-setup installs it"; fix=1
+      echo "chromium    unknown until Playwright is installed"
+    fi
+  fi
+  home=${SOCRATIC_HOME:-$HOME/socratic-sessions}
+  [ -e "$home/.setup.running" ] && echo "downloading in the background now, started by socratic-canvas (log: $home/.setup.log)"
+  [ $hand = 1 ] && return 2
+  [ $fix = 1 ] && return 1
+  echo "ready: socratic-selftest <board.html>"
+}
+
+case "$1" in
+  --check) check; exit $? ;;
+  "") ;;
+  *) echo "usage: socratic-setup [--check]" >&2; exit 2 ;;
+esac
+
+set -e
+want=$(node -p "require('./package.json').dependencies.playwright")
+have=$(node -p "try { require('./node_modules/playwright/package.json').version } catch { '' }")
+[ "$have" = "$want" ] || npm ci --no-audit --no-fund
+node node_modules/playwright/cli.js install chromium-headless-shell
+echo "ready: socratic-selftest <board.html>"

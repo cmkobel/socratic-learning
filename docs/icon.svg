@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="t d">
+  <title id="t">socratic</title>
+  <desc id="d">The plugin's icon, the source of .claude-plugin/icon.png: a head in profile with a jack at the base of
+    the skull, before a faint rain of question marks. The Matrix's upload, turned as the README turns it: what goes
+    in is a question, not kung fu. The question mark is centred in the skull: its ink at (531±1, 457), measured
+    with canvas measureText (800 weight, 430 px: 313 px tall above the baseline).</desc>
+<rect width="1024" height="1024" fill="#0d1117"/>
+<g><text x="60" y="530" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="60" y="434" font-size="84" fill="#2ea043" opacity="0.3" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="60" y="338" font-size="84" fill="#2ea043" opacity="0.21" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="60" y="242" font-size="84" fill="#2ea043" opacity="0.13" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="173" y="1010" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="173" y="914" font-size="84" fill="#2ea043" opacity="0.32" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="173" y="818" font-size="84" fill="#2ea043" opacity="0.26" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="173" y="722" font-size="84" fill="#2ea043" opacity="0.2" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="173" y="626" font-size="84" fill="#2ea043" opacity="0.15" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="173" y="530" font-size="84" fill="#2ea043" opacity="0.09" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="286" y="914" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="286" y="818" font-size="84" fill="#2ea043" opacity="0.27" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="286" y="722" font-size="84" fill="#2ea043" opacity="0.16" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="399" y="914" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="399" y="818" font-size="84" fill="#2ea043" opacity="0.27" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="399" y="722" font-size="84" fill="#2ea043" opacity="0.16" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="512" y="530" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="512" y="434" font-size="84" fill="#2ea043" opacity="0.27" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="512" y="338" font-size="84" fill="#2ea043" opacity="0.16" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="625" y="626" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="625" y="530" font-size="84" fill="#2ea043" opacity="0.27" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="625" y="434" font-size="84" fill="#2ea043" opacity="0.16" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="738" y="1010" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="738" y="914" font-size="84" fill="#2ea043" opacity="0.31" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="738" y="818" font-size="84" fill="#2ea043" opacity="0.24" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="738" y="722" font-size="84" fill="#2ea043" opacity="0.17" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="738" y="626" font-size="84" fill="#2ea043" opacity="0.1" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="851" y="722" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="851" y="626" font-size="84" fill="#2ea043" opacity="0.32" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="851" y="530" font-size="84" fill="#2ea043" opacity="0.26" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="851" y="434" font-size="84" fill="#2ea043" opacity="0.2" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="851" y="338" font-size="84" fill="#2ea043" opacity="0.15" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="851" y="242" font-size="84" fill="#2ea043" opacity="0.09" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="964" y="914" font-size="84" fill="#2ea043" opacity="0.38" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="964" y="818" font-size="84" fill="#2ea043" opacity="0.32" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="964" y="722" font-size="84" fill="#2ea043" opacity="0.26" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="964" y="626" font-size="84" fill="#2ea043" opacity="0.2" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="964" y="530" font-size="84" fill="#2ea043" opacity="0.15" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<text x="964" y="434" font-size="84" fill="#2ea043" opacity="0.09" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text></g>
+<path d="M380 1024 L380 760 C300 715 250 630 250 500 C250 310 385 180 545 180 C715 180 815 305 815 455 L815 480 L872 575 C880 590 872 602 856 602 L815 602 L815 668 C815 712 785 738 740 735 L660 728 L660 1024 Z" fill="#0d1117" stroke="#3fb950" stroke-width="34" stroke-linejoin="round"/>
+<text x="531" y="613" font-size="430" fill="#d2ffd9" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="800" text-anchor="middle">?</text>
+<rect x="216" y="594" width="72" height="54" rx="12" fill="#3fb950"/>
+<path d="M222 621 C110 640 100 830 0 920" fill="none" stroke="#3fb950" stroke-width="34" stroke-linecap="round"/>
+</svg>

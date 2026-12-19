@@ -1,0 +1,1071 @@
+#!/usr/bin/env node
+// socratic-chattest: the canvas chat, tested end to end. A canvas server, the chat monitor and the reply server
+// (canvas/chat.py), the status hook, and headless Chromium as the learner, who writes in the threads under the boards'
+// steps; this script plays Claude on the MCP server's stdio. Everything runs in a fresh temporary SOCRATIC_HOME on its own port, so a live session (8642)
+// and this session's own monitor are never touched.
+//
+//   socratic-chattest [--port 8699] [--only name,name] [--keep]
+//
+// It binds a port: outside Claude Code's sandbox. About 5 minutes. Exits 1 if a check fails. --only runs the
+// scenarios whose names contain one of the words; --keep leaves the temporary folder (screenshots in shots/).
+// Run it after any change to canvas/chat.py, the chat parts of canvas/server.py, canvas/viewer.html, or the threads
+// in canvas/board.js.
+const {spawn} = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const repo = path.resolve(__dirname, '..');
+const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
+const only = arg('--only', ''), keep = process.argv.includes('--keep');
+const {chromium} = require(path.join(repo, 'node_modules/playwright'));
+const PORT = Number(arg('--port', 8699)), URL = `http://127.0.0.1:${PORT}/`;
+// resolved: on macOS the temporary folder is behind a link (/var → /private/var), and the server reports real paths
+const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'socratic-chattest-')));
+const HOME = path.join(work, 'home'), SESSION = path.join(HOME, 'chatqa'), SHOTS = path.join(work, 'shots');
+// The Claude Code process the monitor and hooks belong to: fixed, so the checks of who owns the waiting flag are the
+// same inside Claude Code and outside it.
+const CLAUDE_PID = '424242';
+const flagFor = (session, claude = CLAUDE_PID) => JSON.stringify({session, claude});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const results = [];
+const kids = new Set();
+setTimeout(() => { console.log('GLOBAL TIMEOUT'); cleanup(); process.exit(2); }, 900000);
+function cleanup() { for (const k of kids) try { k.kill(); } catch {} if (!keep) fs.rmSync(work, {recursive: true, force: true}); }
+
+function fresh() {
+  fs.rmSync(HOME, {recursive: true, force: true});
+  fs.mkdirSync(path.join(SESSION, 'boards'), {recursive: true});
+  fs.mkdirSync(SHOTS, {recursive: true});
+  for (const b of ['001-warmup.html', '002-from-table-to-plot.html', '003-after-pc1.html', '004-units.html'])
+    fs.copyFileSync(path.join(repo, 'examples/pca/boards', b), path.join(SESSION, 'boards', b));
+  fs.mkdirSync(path.join(SESSION, 'assets'), {recursive: true});
+}
+const env = {...process.env, SOCRATIC_PORT: String(PORT), SOCRATIC_HOME: HOME, CLAUDE_PID};
+const chatLog = () => fs.existsSync(path.join(SESSION, 'chat.jsonl'))
+  ? fs.readFileSync(path.join(SESSION, 'chat.jsonl'), 'utf8').split('\n').filter(Boolean).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } }) : [];
+
+function startServer() {
+  const p = spawn('python3', [path.join(repo, 'canvas/server.py'), SESSION, '--port', String(PORT)], {stdio: ['ignore', 'ignore', 'pipe']});
+  p.stderr.on('data', d => process.stderr.write('server: ' + d));
+  kids.add(p); return p;
+}
+async function waitUp() { for (let i = 0; i < 50; i++) { try { await fetch(URL + 'session'); return; } catch { await sleep(100); } } throw new Error('server not up'); }
+
+function startMonitor() {
+  const p = spawn('python3', [path.join(repo, 'canvas/chat.py'), '--watch'], {env});
+  kids.add(p);
+  p.lines = []; let buf = '';
+  p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { p.lines.push(buf.slice(0, i)); buf = buf.slice(i + 1); } });
+  p.stderr.on('data', d => process.stderr.write('monitor: ' + d));
+  return p;
+}
+function startMcp() {
+  const p = spawn('python3', [path.join(repo, 'canvas/chat.py')], {env});
+  kids.add(p);
+  let buf = '', id = 0; const waiters = new Map();
+  p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); waiters.get(m.id)?.(m); } });
+  p.rpc = (method, params) => new Promise(r => { const n = ++id; waiters.set(n, r); p.stdin.write(JSON.stringify({jsonrpc: '2.0', id: n, method, params}) + '\n'); });
+  // reply(text) answers the newest thread still waiting; reply(text, board, step) a named thread
+  p.reply = async (text, board, step) => (await p.rpc('tools/call', {name: 'reply', arguments: {text, ...(board !== undefined && {board}), ...(step !== undefined && {step})}})).result;
+  return p;
+}
+// The PreToolUse hook's command, read from hooks.json and run by a shell, as Claude Code runs it
+const HOOK = JSON.parse(fs.readFileSync(path.join(repo, 'hooks/hooks.json'), 'utf8')).hooks.PreToolUse[0].hooks[0].command;
+function hook(tool_name, tool_input, home = HOME, more = {}) {
+  return new Promise(r => {
+    const p = spawn('sh', ['-c', HOOK], {env: {...env, SOCRATIC_HOME: home, CLAUDE_PLUGIN_ROOT: repo, ...more}});
+    p.stdin.end(JSON.stringify({tool_name, tool_input}));
+    let out = ''; p.stdout.on('data', d => out += d); p.on('close', code => r({code, out}));
+  });
+}
+
+function check(name, ok, detail = '') { results.push({name, ok, detail}); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); }
+function note(name, detail) { results.push({name, ok: null, detail}); console.log(`NOTE  ${name}  — ${detail}`); }
+
+async function until(fn, ms = 4000) { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await sleep(50); } return null; }
+
+// ---- the learner's side: the threads in the board on screen ------------------------------------------------------
+// The board on screen, or a named one, as a Playwright frame, once board.js has built its threads.
+async function frameOf(page, name) {
+  for (let i = 0; i < 100; i++) {
+    const h = await page.evaluateHandle(n => [...document.querySelectorAll('#stage iframe')]
+      .find(f => (n ? f.src.endsWith('/' + n) : !f.hidden)), name || null);
+    const f = await h.asElement()?.contentFrame();
+    if (f && await f.evaluate(() => !!document.querySelector('.thread')).catch(() => false)) return f;
+    await sleep(50);
+  }
+  return null;
+}
+// The textarea of a thread: a step's number, 'end', or by default the current step's (else the first open one).
+// A thread not open yet is opened with its "Ask about this step".
+async function boxOf(page, step) {
+  const f = await frameOf(page);
+  const s = await f.evaluate(st => {
+    const ts = [...document.querySelectorAll('.thread')];
+    const t = st != null ? ts.find(t => t.dataset.step === String(st))
+      : document.querySelector('section.step.current .thread') || ts.find(t => !t.hidden && !t.querySelector('.thread-box').hidden);
+    if (!t) return null;
+    if (t.querySelector('.thread-box').hidden) t.querySelector('.thread-ask').click();
+    return t.dataset.step;
+  }, step ?? null);
+  return {f, sel: `.thread[data-step="${s}"] textarea`, step: s};
+}
+async function type(page, text, step) {  // and wait until it is recorded: a real Claude only hears of a message after that
+  const {f, sel} = await boxOf(page, step);
+  await f.click(sel); await page.keyboard.type(text); await page.keyboard.press('Enter');
+  await until(() => chatLog().some(r => r.from === 'learner' && r.text === text.trim()), 3000);
+}
+async function msgs(page, name) {
+  const f = await frameOf(page, name);
+  return f.$$eval('.thread .msg', ms => ms.map(m => ({cls: m.className, step: m.closest('.thread').dataset.step,
+    text: m.innerText.replace(/\n?(sending…|sent|delivered|not sent.*)$/, ''), meta: m.querySelector('.meta')?.textContent})));
+}
+const lastClaude = async (page, needle) => {
+  await until(async () => (await msgs(page)).some(m => m.cls.includes('claude') && m.text.includes(needle)));
+  const f = await frameOf(page);
+  return f.$$eval('.thread .msg.claude', (ms, n) => { const m = ms.filter(x => x.innerText.includes(n)).at(-1); return m && {step: m.closest('.thread').dataset.step, pres: [...m.querySelectorAll('pre')].map(p => p.textContent), text: m.innerText, sw: [...m.querySelectorAll('pre')].map(p => [p.scrollWidth, p.clientWidth])}; }, needle);
+};
+const working = async page => (await frameOf(page)).$$eval('.thread-working', ws => ws.filter(w => !w.hidden).map(w => ({step: w.closest('.thread').dataset.step, text: w.textContent})));
+const go = async (page, name) => { await page.evaluate(n => { location.hash = '#' + n.replace(/\.html$/, ''); }, name); await until(() => frameOf(page).then(f => f?.url().endsWith('/' + name))); await sleep(200); };
+const shownBoard = page => page.evaluate(() => decodeURIComponent(location.hash.slice(1)) + '.html');
+async function clear(mcp) {  // answer every thread still waiting, so the next scenario starts idle
+  for (let i = 0; i < 12 && fs.existsSync(path.join(HOME, '.chat-waiting')); i++) await mcp.reply('(qa: clearing)');
+}
+
+const scenarios = [];
+const scenario = (name, fn) => scenarios.push({name, fn});
+
+// ---------------------------------------------------------------------------------------------------------------
+scenario('basic round trip, delivered, thinking, reply in the thread', async ({page, mon, mcp}) => {
+  await go(page, '002-from-table-to-plot.html');
+  await type(page, 'hello there');
+  const m0 = (await msgs(page)).find(m => m.text.includes('hello there'));
+  check('the message shows in the current step\'s thread', m0?.step === '1', JSON.stringify(m0));
+  const delivered = await until(async () => (await msgs(page)).some(m => m.text.includes('hello there') && m.meta === 'delivered'));
+  check('marked delivered', !!delivered);
+  const line = mon.lines.find(l => l.includes('"hello there"'));
+  check('monitor line printed', !!line, mon.lines.at(-1));
+  check('monitor line has sent time, board, step and its heading, cols', /sent \d\d:\d\d:\d\d · board 002-from-table-to-plot\.html · step 1 "[^"]+" · \d+ cols · learner: "hello there"$/.test(line || ''), line);
+  const rec = chatLog().find(r => r.text === 'hello there');
+  check('chat.jsonl holds the thread', rec?.board === '002-from-table-to-plot.html' && rec?.step === 1, JSON.stringify(rec));
+  const w = await working(page);
+  check('"Claude is thinking" under the message, in its thread', w.length === 1 && w[0].step === '1' && w[0].text.startsWith('Claude is thinking'), JSON.stringify(w));
+  check('waiting flag raised', fs.existsSync(path.join(HOME, '.chat-waiting')));
+  const r = await mcp.reply('Hi! What are we learning?');
+  check('the reply tool says where it went', r?.content?.[0]?.text === 'sent to board 002-from-table-to-plot.html · step 1', JSON.stringify(r));
+  const got = await lastClaude(page, 'What are we learning');
+  check('reply rendered in the same thread', got?.step === '1');
+  check('thinking hidden after reply', (await working(page)).length === 0);
+  check('waiting flag lowered', !fs.existsSync(path.join(HOME, '.chat-waiting')));
+  const rec2 = chatLog().findLast(r => r.from === 'claude');
+  check('the reply in chat.jsonl names its thread', rec2.board === '002-from-table-to-plot.html' && rec2.step === 1, JSON.stringify(rec2));
+});
+
+scenario('status lines from the hook', async ({page, mcp}) => {
+  await type(page, 'what does PC1 mean?');
+  await until(() => fs.existsSync(path.join(HOME, '.chat-waiting')));
+  const h = await hook('Read', {file_path: '/x/sources.md'});
+  check('hook prints nothing and exits 0', h.code === 0 && h.out === '', JSON.stringify(h));
+  const t1 = await until(async () => (await working(page))[0]?.text.includes('reading sources.md') && (await working(page))[0].text);
+  check('status shown in place of thinking', !!t1, t1 || JSON.stringify(await working(page)));
+  await hook('Bash', {command: 'x', description: 'Test the queued board headless'});
+  const t2 = await until(async () => (await working(page))[0]?.text.includes('test the queued board'));
+  check('a newer status replaces it', !!t2);
+  await mcp.reply('PC1 is the direction of greatest spread.');
+  await lastClaude(page, 'greatest spread');
+  await hook('Read', {file_path: '/x/after.md'});
+  await sleep(300);
+  check('no status written after the reply (flag down)', !chatLog().some(r => r.kind === 'status' && r.text.includes('after.md')));
+  check('thinking hidden after reply', (await working(page)).length === 0);
+  await type(page, 'next question');
+  const w = await until(async () => (await working(page))[0]);
+  check('a new message resets the status to thinking', !!w && w.text.startsWith('Claude is thinking'), JSON.stringify(w));
+  await mcp.reply('ok');
+});
+
+scenario('multi-line, unicode, HTML injection, whitespace', async ({page, mcp, mon}) => {
+  const {f, sel} = await boxOf(page);
+  await f.click(sel);
+  await page.keyboard.type('line one');
+  await page.keyboard.down('Shift'); await page.keyboard.press('Enter'); await page.keyboard.up('Shift');
+  await page.keyboard.type('line two');
+  await page.keyboard.press('Enter');
+  await until(() => mon.lines.some(l => l.includes('line one\\nline two')));
+  check('Shift+Enter keeps a line break, monitor line stays one line', mon.lines.some(l => l.includes('"line one\\nline two"')), mon.lines.at(-1));
+  await type(page, '<img src=x onerror="window.__pwned=1"> <b>bold?</b> ünïcødé 🧬 αβγ');
+  await sleep(400);
+  check('HTML in a learner message is shown as text', !(await f.evaluate(() => window.__pwned)) && (await f.$$('.thread .msg b')).length === 0);
+  await mcp.reply('<script>window.__pwned2=1</script><b>not bold</b> 🧬');
+  await sleep(400);
+  check('HTML in a reply is shown as text', !(await f.evaluate(() => window.__pwned2)) && (await msgs(page)).some(m => m.text.includes('<b>not bold</b>')));
+  const before = chatLog().length;
+  await f.click(sel); await page.keyboard.type('    '); await page.keyboard.press('Enter');
+  await sleep(300);
+  check('a blank message is not sent', chatLog().length === before);
+});
+
+scenario('fences: diagrams, language tags, unclosed fence, inline backticks', async ({page, mcp}) => {
+  await type(page, 'draw please');
+  await mcp.reply('Here:\n```text\n+--+\n|  |\n+--+\n```\nand `inline code` stays prose.\n```\nsecond block\n```\nend');
+  const r = await lastClaude(page, 'second block');
+  check('two fenced blocks become two <pre>', r.pres.length === 2, JSON.stringify(r.pres));
+  check('language tag line is dropped', !r.text.includes('```text') && r.pres[0]?.startsWith('+--+'), JSON.stringify(r.pres[0]));
+  check('inline backticks stay in prose', r.text.includes('`inline code`'));
+  await type(page, 'again');
+  await mcp.reply('Unclosed:\n```\nA--B\n  C');
+  const u = await lastClaude(page, 'A--B');
+  check('an unclosed fence still renders as a block', u.pres.length === 1 && u.pres[0].includes('A--B'), JSON.stringify(u.pres));
+  await type(page, 'fence mid-line?');
+  await mcp.reply('Use ``` to start a block, like this.');
+  const mid = await lastClaude(page, 'to start a block');
+  check('``` in the middle of a line is not a fence', mid.pres.length === 0 && mid.text.includes('Use ``` to start'), JSON.stringify(mid));
+});
+
+scenario('diagram width: fits at cols, scrolls when wider, board never scrolls sideways', async ({page, mcp}) => {
+  await type(page, 'wide one');
+  const cols = chatLog().findLast(r => r.text === 'wide one')?.cols;
+  check('a message carries its thread\'s width in characters', cols >= 40, String(cols));
+  await mcp.reply('```\n' + '#'.repeat(cols) + '\n```\n```\n' + '='.repeat(cols + 30) + '\n```');
+  const r = await lastClaude(page, '====');
+  check('a block exactly cols wide does not scroll', r.sw[0][0] <= r.sw[0][1], JSON.stringify(r.sw[0]));
+  check('a line wider than cols scrolls inside its block', r.sw[1][0] > r.sw[1][1], JSON.stringify(r.sw[1]));
+  const f = await frameOf(page);
+  check('the board does not scroll sideways', await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  check('the page does not either', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+scenario('very long message: limit, wrap', async ({page}) => {
+  const {f, sel} = await boxOf(page);
+  const long = 'word '.repeat(2000);  // 10000 characters, over the server's 8000
+  await f.click(sel);
+  await f.$eval(sel, (el, v) => { el.value = v; el.dispatchEvent(new Event('input')); }, long);
+  await page.keyboard.press('Enter');
+  await sleep(600);
+  const hint = await f.$eval(sel, t => { const h = t.closest('.thread').querySelector('.thread-hint'); return !h.hidden && h.textContent; });
+  check('an over-long message is not sent, and says why', !!hint && !chatLog().some(r => r.text?.startsWith('word word')), String(hint));
+  check('the text stays in the box', (await f.$eval(sel, t => t.value.length)) > 8000);
+  check('the box grows but stays capped', await f.$eval(sel, t => t.getBoundingClientRect().height < 220));
+  await f.$eval(sel, el => { el.value = ''; el.dispatchEvent(new Event('input')); });
+  check('the hint goes once the box is short again', await f.$eval(sel, t => t.closest('.thread').querySelector('.thread-hint').hidden));
+  await type(page, 'https://example.org/' + 'a'.repeat(300));
+  await sleep(300);
+  check('a long unbroken word wraps, no sideways scroll', await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+scenario('burst of 15 messages: order, no loss', async ({page, mcp, mon}) => {
+  const n0 = mon.lines.length;
+  const {f, sel} = await boxOf(page);
+  for (let i = 1; i <= 15; i++) { await f.fill(sel, `burst ${i}`); await f.press(sel, 'Enter'); }
+  await until(() => mon.lines.length - n0 >= 15, 6000);
+  const got = mon.lines.slice(n0).map(l => +l.match(/burst (\d+)/)?.[1]);
+  check('all 15 reach the monitor, in order', got.length === 15 && got.every((v, i) => v === i + 1), JSON.stringify(got));
+  const rendered = (await msgs(page)).filter(m => m.cls.includes('learner') && m.text.startsWith('burst')).map(m => m.text);
+  check('all 15 shown once, in order', rendered.length === 15 && rendered.every((t, i) => t === `burst ${i + 1}`), JSON.stringify(rendered));
+  const meta = await until(async () => { const ms = (await msgs(page)).filter(m => m.text.startsWith('burst')); return ms.at(-1)?.meta === 'delivered' && ms; });
+  check('the newest says delivered', !!meta);
+  check('only the newest of a thread shows its mark', !!meta && (await f.$$eval('.thread .msg.learner', ms => ms.filter(m => getComputedStyle(m.querySelector('.meta')).display !== 'none').length)) === 1);
+  await mcp.reply('That was a lot!');
+});
+
+scenario('server restart: reconnect, no duplicates, send while down', async ({page, mcp, ctx}) => {
+  await type(page, 'before restart');
+  await mcp.reply('noted');
+  await lastClaude(page, 'noted');
+  ctx.server.kill(); kids.delete(ctx.server);
+  await sleep(500);
+  const {f, sel} = await boxOf(page);
+  await f.click(sel); await page.keyboard.type('while down'); await page.keyboard.press('Enter');
+  await sleep(600);
+  const down = (await msgs(page)).at(-1);
+  check('a message sent while the server is down says so', /not sent/.test(down.meta), down.meta);
+  ctx.server = startServer(); await waitUp();
+  const back = await until(() => page.textContent('#link').then(t => t === 'live'), 50000);
+  note('reconnect after restart', back ? 'live again' : 'still offline after 50 s');
+  await sleep(800);
+  const after = await msgs(page);
+  check('no duplicated messages after reconnect', after.filter(m => m.text === 'before restart').length === 1 && after.filter(m => m.text === 'noted').length === 1, after.map(m => m.text.slice(0, 20)).join(' | '));
+  const last = after.at(-1);
+  check('the unsent message is still last in its thread', last?.text === 'while down', JSON.stringify(last));
+  await f.click('.thread .msg.failed .meta');
+  const ok = await until(async () => (await msgs(page)).some(m => m.text === 'while down' && /sent|delivered/.test(m.meta)));
+  check('retry sends it once the server is back', !!ok);
+  check('retried message appears once', (await msgs(page)).filter(m => m.text === 'while down').length === 1);
+  await mcp.reply('got it');
+});
+
+scenario('monitor restart: no repeats, nothing lost', async ({mcp, ctx, page}) => {
+  await type(page, 'm1');
+  await until(() => ctx.mon.lines.some(l => l.includes('"m1"')));
+  ctx.mon.kill(); kids.delete(ctx.mon);
+  await type(page, 'm2 while monitor is down');
+  await sleep(400);
+  ctx.mon = startMonitor();
+  await until(() => ctx.mon.lines.length >= 1, 3000);
+  await sleep(500);
+  check('a restarted monitor delivers what came while it was down', ctx.mon.lines.some(l => l.includes('m2 while')), JSON.stringify(ctx.mon.lines));
+  check('and does not repeat what it already delivered', !ctx.mon.lines.some(l => l.includes('"m1"')));
+  await mcp.reply('ok');
+});
+
+scenario('two tabs see the same threads', async ({page, browser, mcp}) => {
+  const p2 = await browser.newPage();
+  await p2.goto(URL + '#' + (await shownBoard(page)).replace(/\.html$/, ''));
+  await frameOf(p2);
+  await type(page, 'from tab one');
+  const seen = await until(async () => (await msgs(p2)).some(m => m.text === 'from tab one'));
+  check('the other tab shows the message, in the same thread', !!seen);
+  await mcp.reply('to both tabs');
+  check('both tabs show the reply', !!(await until(async () => (await msgs(p2)).some(m => m.text === 'to both tabs'))));
+  check('other tab shows it once', (await msgs(p2)).filter(m => m.text === 'from tab one').length === 1);
+  await p2.close();
+});
+
+scenario('reload while waiting keeps thinking and status', async ({page, mcp}) => {
+  await type(page, 'reload test');
+  await until(() => fs.existsSync(path.join(HOME, '.chat-waiting')));
+  await hook('Read', {file_path: '/x/plan.md'});
+  await sleep(300);
+  await page.reload(); await frameOf(page);
+  const w = await until(async () => (await working(page))[0]);
+  check('after a reload the wait is still shown, with its status', !!w && w.text.includes('plan.md'), JSON.stringify(w));
+  const m = await until(async () => (await msgs(page)).find(x => x.text === 'reload test'));
+  check('the waiting message is still marked delivered', m?.meta === 'delivered', m?.meta);
+  await mcp.reply('done');
+});
+
+scenario('keyboard: arrows in a thread do not change the board', async ({page}) => {
+  const pos0 = await page.textContent('#pos');
+  const {f, sel} = await boxOf(page);
+  await f.click(sel); await page.keyboard.type('abc'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowRight');
+  check('arrows while typing do not change the board', (await page.textContent('#pos')) === pos0);
+  await f.$eval(sel, el => { el.value = ''; });
+});
+
+// ---- threads -------------------------------------------------------------------------------------------------------
+scenario('a thread under each step: open on the current one, asked for on the rest, the words step answered in its own', async ({page, mcp, mon}) => {
+  fs.copyFileSync(path.join(repo, 'examples/pca/boards/002-from-table-to-plot.html'), path.join(SESSION, 'boards', '009-blend.html'));
+  await until(() => page.evaluate(() => boards.some(b => b.name === '009-blend.html')));  // the viewer knows it
+  await go(page, '009-blend.html');
+  const f = await frameOf(page, '009-blend.html');
+  const state = () => f.$$eval('.thread', ts => Object.fromEntries(ts.map(t => [t.dataset.step,
+    t.hidden || !t.getClientRects().length ? 'hidden' : !t.querySelector('.thread-box').hidden ? 'open' : !t.querySelector('.thread-ask').hidden ? 'ask' : 'shown'])));
+  let s = await state();
+  check('step 1: its thread open, later steps hidden, the end\'s hidden', s['1'] === 'open' && s['2'] === 'hidden' && s.end === 'hidden', JSON.stringify(s));
+  check('the predict\'s invitation says the chat below', (await f.$eval('p.ask', p => p.textContent)).includes('the chat below'));
+  await f.evaluate(() => board.next());
+  s = await state();
+  check('step 2 reached: its thread open, step 1\'s offers "Ask about this step"', s['1'] === 'ask' && s['2'] === 'open', JSON.stringify(s));
+  await type(page, 'about step one, later', 1);
+  check('"Ask about this step" opens it, and the message goes there', (await state())['1'] === 'open' && chatLog().findLast(r => r.from === 'learner').step === 1);
+  const line = await until(() => mon.lines.find(l => l.includes('about step one, later')));
+  check('the monitor names step 1 of this board', / · board 009-blend\.html · step 1 "/.test(line || ''), line);
+  await mcp.reply('answered under step one');
+  check('the reply lands under step 1', (await lastClaude(page, 'answered under step one'))?.step === '1');
+  await f.evaluate(() => { board.next(); board.next(); });
+  s = await state();
+  check('a thread with messages stays open on an earlier step', s['1'] === 'open' && s['2'] === 'ask' && s['3'] === 'ask' && s['4'] === 'open', JSON.stringify(s));
+  const words = await f.$eval('section.step[data-where="terminal"]', st => ({where: st.querySelector('.where').textContent, ph: st.querySelector('.thread textarea').placeholder, rows: st.querySelector('.thread textarea').rows}));
+  check('the words step says to answer in the chat below', /Answer in the chat below/.test(words.where), words.where);
+  check('and its thread is the answer box', /Your answer/.test(words.ph) && words.rows >= 3, JSON.stringify(words));
+  const due = () => f.$$eval('.thread.due', ts => ts.map(t => t.dataset.step));
+  check('it alone is marked as the box the board waits on, not the "Ask" threads', JSON.stringify(await due()) === '["4"]', JSON.stringify(await due()));
+  await f.evaluate(() => document.querySelector('section.step[data-where="terminal"]').scrollIntoView());
+  await sleep(1600); await page.screenshot({path: path.join(SHOTS, 'words-due.png')});
+  await type(page, 'my answer in words (fairly sure)', 4);
+  check('once answered it is no longer marked', (await due()).length === 0, JSON.stringify(await due()));
+  const l4 = await until(() => mon.lines.findLast(l => l.includes('my answer in words')));
+  check('the answer reaches Claude as step 4', / · step 4 "[^"]*" · \d+ cols · learner: "my answer in words/.test(l4 || ''), l4);
+  await mcp.reply('A thought on the whole board.', '009-blend.html', 'end');
+  await until(async () => (await state()).end === 'open');
+  check('Claude can start the board\'s own thread at its end', (await state()).end === 'open' && (await lastClaude(page, 'whole board'))?.step === 'end');
+  await mcp.reply('answer to the words', '009-blend', 4);
+  await sleep(600); await page.screenshot({path: path.join(SHOTS, 'threads.png'), fullPage: true});
+  await f.evaluate(() => document.querySelector('section.step[data-where="terminal"]').scrollIntoView());
+  await sleep(300); await page.screenshot({path: path.join(SHOTS, 'threads-words.png')});
+});
+
+scenario('replies addressed: several threads waiting, the default, errors', async ({page, mcp}) => {
+  await go(page, '009-blend.html');
+  await type(page, 'waiting in step 2', 2);
+  await type(page, 'waiting in step 3', 3);
+  const r1 = await mcp.reply('to the newest');
+  check('with no thread named, the newest waiting one gets it, and the others are named as still waiting',
+    /^sent to board 009-blend\.html · step 3; still waiting for an answer: board 009-blend\.html · step 2$/.test(r1?.content?.[0]?.text || ''), JSON.stringify(r1));
+  check('the flag stays up while a thread waits', fs.existsSync(path.join(HOME, '.chat-waiting')));
+  const w2 = await until(async () => JSON.stringify((await working(page)).map(w => w.step)) === '["2"]');
+  check('thinking still shows in step 2, not in step 3', !!w2, JSON.stringify(await working(page)));
+  const r2 = await mcp.reply('to step two', '009-blend.html', 2);
+  check('named: it goes there, nothing left waiting', r2?.content?.[0]?.text === 'sent to board 009-blend.html · step 2', JSON.stringify(r2));
+  check('and the flag comes down', !fs.existsSync(path.join(HOME, '.chat-waiting')));
+  const e1 = await mcp.reply('x', 'nope.html', 1);
+  check('an unknown board is refused, naming the boards', e1?.isError && /there is no board nope\.html; the boards are: .*009-blend\.html/.test(e1.content[0].text), JSON.stringify(e1));
+  const e2 = await mcp.reply('x', '009-blend.html', 7);
+  check('a step the board does not have is refused', e2?.isError && /009-blend\.html has 4 steps; step 7 is not one of them/.test(e2.content[0].text), JSON.stringify(e2));
+  const e3 = await mcp.reply('x', undefined, 2);
+  check('a step without its board is refused', e3?.isError && /without its board/.test(e3.content[0].text), JSON.stringify(e3));
+  const e4 = await mcp.reply('x', '009-blend.html', 'two');
+  check('a step that is not a number is refused', e4?.isError === true, JSON.stringify(e4));
+  check('nothing refused reached the chat', !chatLog().some(r => r.from === 'claude' && r.text === 'x'));
+});
+
+scenario('a reply on a board not on screen: the header says so and takes the learner there', async ({page, mcp}) => {
+  await go(page, '009-blend.html');
+  await type(page, 'asked on blend, step 2', 2);
+  await go(page, '002-from-table-to-plot.html');
+  const n1 = await until(async () => await page.isVisible('#reply-note') && page.textContent('#reply-note'));
+  check('while Claude answers there, the header says so', /^Claude is answering on .+…$/.test(n1 || ''), String(n1));
+  await mcp.reply('answered on blend');
+  const n2 = await until(async () => { const t = await page.textContent('#reply-note'); return /^New reply on /.test(t) && t; });
+  check('a reply there: "New reply on <its board>"', !!n2 && n2.includes(await page.evaluate(() => boards.find(b => b.name === '009-blend.html').title)), String(n2));
+  check('it did not land on the board on screen', !(await msgs(page)).some(m => m.text === 'answered on blend'));
+  await page.screenshot({path: path.join(SHOTS, 'header-new-reply.png'), clip: {x: 0, y: 0, width: 1280, height: 40}});
+  await page.click('#reply-note');
+  check('clicking it shows that board', !!(await until(async () => (await shownBoard(page)) === '009-blend.html')));
+  const f = await frameOf(page, '009-blend.html');
+  const flashed = await until(() => f.$eval('.thread[data-step="2"]', t => { const r = t.getBoundingClientRect(); return t.classList.contains('flash') && r.bottom > 0 && r.top < innerHeight; }));
+  check('and brings the reply\'s thread into view', !!flashed);
+  check('the note is gone', !!(await until(async () => !(await page.isVisible('#reply-note')))));
+  // a reply to the board on screen, out of sight: the board's own pill
+  await mcp.reply('long\n' + Array.from({length: 70}, (_, i) => `line ${i + 1}`).join('\n'), '009-blend.html', 2);
+  await lastClaude(page, 'line 70');
+  await f.evaluate(() => scrollTo({top: 0, behavior: 'instant'}));
+  await sleep(400);
+  const y0 = await f.evaluate(() => scrollY);
+  await mcp.reply('one more, out of sight', '009-blend.html', 2);
+  const pill = await until(() => f.$eval('.thread-new', b => !b.hidden));
+  check('a reply out of sight on this board: "↓ New reply"', !!pill);
+  check('the board did not scroll by itself', Math.abs(await f.evaluate(() => scrollY) - y0) < 2, `scrollY ${y0} → ${await f.evaluate(() => scrollY)}`);
+  await f.click('.thread-new');
+  const seen = await until(() => f.evaluate(() => { const m = [...document.querySelectorAll('.thread .msg.claude')].find(m => m.innerText.includes('one more, out of sight')).getBoundingClientRect(); return m.bottom > 0 && m.top < innerHeight; }));
+  check('clicking it brings the reply into view, and it goes', !!seen && await f.$eval('.thread-new', b => b.hidden));
+});
+
+// ---- a wide screen: threads beside their steps ----------------------------------------------------------------------
+// Overlap of a host's own content with its thread column, the board's sideways scroll, and whether threads stand beside.
+const sideState = f => f.evaluate(() => {
+  const d = e => e.id ? '#' + e.id : e.tagName.toLowerCase() + [...e.classList].map(c => '.' + c).join('');
+  const bad = [];
+  const side = document.documentElement.classList.contains('threads-side');
+  for (const h of side ? document.querySelectorAll('.thread-host') : []) {  // under its step, a thread overlaps nothing
+    const c = h.querySelector(':scope > .thread-col')?.getBoundingClientRect();
+    if (!c?.width) continue;
+    for (const e of h.querySelectorAll('*')) {
+      if (e.closest('.thread-col')) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width && r.height && r.right > c.left + 1 && r.left < c.right && r.bottom > c.top && r.top < c.bottom) bad.push(d(e));
+    }
+  }
+  return {side: document.documentElement.classList.contains('threads-side'), bad: [...new Set(bad)].slice(0, 6),
+          hscroll: document.documentElement.scrollWidth > innerWidth + 1};
+});
+
+scenario('a wide screen: each thread beside its step, ~60 columns, falling back under it when narrower', async ({browser, mcp, ctx}) => {
+  const c = await browser.newContext({viewport: {width: 1440, height: 900}}); const p = await c.newPage();
+  p.on('pageerror', e => ctx.errors.push(e.message));
+  await p.goto(URL + '#009-blend');
+  const f = await frameOf(p, '009-blend.html');
+  await until(() => f.evaluate(() => document.documentElement.classList.contains('threads-side')));
+  let st = await sideState(f);
+  check('1440 px: threads stand beside their steps', st.side, JSON.stringify(st));
+  check('and overlap nothing of the step, nor scroll sideways', !st.bad.length && !st.hscroll, JSON.stringify(st));
+  const geo = await f.$eval('section.step', s => { const a = s.getBoundingClientRect(), t = s.querySelector('.thread').getBoundingClientRect(); return {top: Math.round(t.top - a.top), left: Math.round(t.left - a.left), w: Math.round(a.width)}; });
+  check('the thread starts level with its step, to its right', geo.top <= 2 && geo.left > 600, JSON.stringify(geo));
+  check('the words say "to the right"', (await f.$eval('p.ask', e => e.textContent)).includes('the chat to the right'));
+  await f.click('.thread[data-step="1"] textarea'); await p.keyboard.type('asked beside step one'); await p.keyboard.press('Enter');
+  const line = await until(() => ctx.mon.lines.findLast(l => l.includes('asked beside step one')));
+  const cols = +((line || '').match(/ (\d+) cols /) || [])[1];
+  check('the monitor gives Claude the column\'s width: about 60', cols >= 55 && cols <= 66, line);
+  await mcp.reply('```\n' + '#'.repeat(cols) + '\n```\n' + Array.from({length: 60}, (_, i) => `line ${i + 1}`).join('\n'), '009-blend.html', 1);
+  await until(() => f.evaluate(() => document.querySelector('.thread[data-step="1"]').innerText.includes('line 60')));
+  await sleep(300);
+  const fits = await f.$eval('.thread[data-step="1"] pre', e => e.scrollWidth <= e.clientWidth);
+  check('a diagram exactly that wide fits the column', fits);
+  const push = await f.evaluate(() => { const [a, b] = document.querySelectorAll('section.step'); const t = a.querySelector('.thread').getBoundingClientRect(); return {threadBottom: Math.round(t.bottom), next: b.classList.contains('shown') ? Math.round(b.getBoundingClientRect().top) : null, host: Math.round(a.getBoundingClientRect().bottom)}; });
+  check('a thread taller than its step makes the step as tall, so nothing runs under it', push.host >= push.threadBottom - 1 && (push.next === null || push.next >= push.threadBottom - 1), JSON.stringify(push));
+  st = await sideState(f);
+  check('still no overlap with a long thread', !st.bad.length, JSON.stringify(st));
+  // sticky: a step taller than the window keeps its short thread in view as it scrolls past
+  await f.evaluate(() => { const s = document.querySelector('section.step[data-where="terminal"]'); s.style.height = '2400px'; s.scrollIntoView(); scrollBy(0, 900); });
+  await sleep(300);
+  const stuck = await f.evaluate(() => { const r = document.querySelector('section.step[data-where="terminal"] .thread').getBoundingClientRect(); return r.top >= 0 && r.top < 40; });
+  check('a step taller than the window keeps its thread in view (sticky)', stuck);
+  await f.evaluate(() => { document.querySelector('section.step[data-where="terminal"]').style.height = ''; });
+  await p.screenshot({path: path.join(SHOTS, 'wide-beside.png')});
+  await p.setViewportSize({width: 1200, height: 900}); await sleep(500);
+  st = await sideState(f);
+  check('1200 px: the threads go under their steps', !st.side && !st.hscroll, JSON.stringify(st));
+  check('and the words say "below"', (await f.$eval('p.ask', e => e.textContent)).includes('the chat below'));
+  check('with no step stretched to a thread\'s height', await f.$$eval('.thread-host', hs => hs.every(h => !h.style.minHeight)));
+  await p.setViewportSize({width: 1440, height: 900}); await sleep(500);
+  check('1440 px again: beside', (await sideState(f)).side);
+  fs.writeFileSync(path.join(SESSION, 'boards', '005-column.html'), `<!doctype html><html><head><meta charset="utf-8">
+<title>Steps in a column</title><meta name="kind" content="prompt"><meta name="source" content="chattest">
+<style>.row { display: flex; gap: 24px; } .row figure { flex: 1; height: 300px; margin: 0; background: #eee; } .col { flex: 1; }</style>
+</head><body><main><h1>Steps in a column</h1><div class="row"><figure></figure><div class="col">
+<section class="step"><p>One <button data-next>Next</button></p></section>
+<section class="step"><p>Two</p></section></div></div></main></body></html>`);
+  await until(() => p.evaluate(() => boards.some(b => b.name === '005-column.html')), 8000);
+  await p.goto(URL + '#005-column');
+  const g = await frameOf(p, '005-column.html'); await sleep(500);
+  check('a board with its steps in a column beside a figure keeps them under, wide or not', !(await sideState(g)).side);
+  fs.rmSync(path.join(SESSION, 'boards', '005-column.html'));
+  await c.close();
+});
+
+scenario('a wide screen, every example board: threads beside, nothing overlapped', async ({browser, ctx}) => {
+  const port2 = PORT + 1, url2 = `http://127.0.0.1:${port2}/`;
+  const c = await browser.newContext({viewport: {width: 1440, height: 900}}); const p = await c.newPage();
+  const problems = []; let n = 0, beside = 0, all = 0;
+  for (const ex of fs.readdirSync(path.join(repo, 'examples')).filter(d => fs.existsSync(path.join(repo, 'examples', d, 'boards')))) {
+    const dir = path.join(HOME, 'ex-' + ex);
+    fs.cpSync(path.join(repo, 'examples', ex), dir, {recursive: true});
+    for (const r of ['events.jsonl', 'chat.jsonl']) fs.rmSync(path.join(dir, r), {force: true});
+    await p.goto('about:blank');  // a fresh viewer for each session: the last one's board list must not linger
+    const srv = spawn('python3', [path.join(repo, 'canvas/server.py'), dir, '--port', String(port2)], {stdio: 'ignore'}); kids.add(srv);
+    for (let i = 0; i < 50; i++) { try { await fetch(url2 + 'session'); break; } catch { await sleep(100); } }
+    const beat = setInterval(() => fs.writeFileSync(path.join(dir, '.chat-listening'), '{}'), 1000);  // a monitor, as far as the canvas can tell
+    fs.writeFileSync(path.join(dir, '.chat-listening'), '{}');
+    for (const name of fs.readdirSync(path.join(dir, 'boards')).filter(b => b.endsWith('.html')).sort()) {
+      all++;
+      await p.goto(url2 + '#' + name.replace(/\.html$/, ''));
+      const f = await frameOf(p, name);
+      if (!f) { problems.push(`${ex}/${name}: no frame`); continue; }
+      await f.evaluate(() => { while (document.querySelector('section.step:not(.shown)')) board.next(); });
+      await until(() => f.evaluate(() => ![...document.querySelectorAll('.thread')].every(t => t.hidden)), 3000);
+      await sleep(400);
+      const st = await sideState(f);
+      n++; if (st.side) beside++;
+      if (st.bad.length || st.hscroll) problems.push(`${ex}/${name}: ${JSON.stringify(st)}`);
+    }
+    clearInterval(beat); srv.kill(); kids.delete(srv);
+    await sleep(200);
+  }
+  await c.close();
+  check(`every example board at 1440 px: no overlap, no sideways scroll (${beside} of ${n} beside)`, n === all && n >= 10 && !problems.length, problems.slice(0, 6).join(' | '));
+});
+
+scenario('a chat from before the threads: old lines go to their board\'s end', async ({page, mcp}) => {
+  fs.appendFileSync(path.join(SESSION, 'chat.jsonl'), [
+    {t: '2026-12-12T10:00:00.000+01:00', from: 'learner', text: 'old style question', board: '003-after-pc1.html', cid: 'old1'},
+    {t: '2026-12-12T10:00:05.000+01:00', from: 'claude', text: 'old style answer'},
+    {t: '2026-12-12T10:00:06.000+01:00', from: 'system', kind: 'flip', board: '003-after-pc1.html'},
+    {t: '2026-12-12T10:00:07.000+01:00', from: 'system', kind: 'moved', board: '003-after-pc1.html', step: 2}].map(r => JSON.stringify(r)).join('\n') + '\n');
+  await go(page, '003-after-pc1.html');
+  const got = await until(async () => { const m = await msgs(page); return m.length >= 2 && m; });
+  check('both shown in the board\'s end thread', !!got && got.filter(m => /old style/.test(m.text)).every(m => m.step === 'end') && got.filter(m => /old style/.test(m.text)).length === 2, JSON.stringify(got));
+  const f = await frameOf(page);
+  check('which shows, though the board\'s end is not reached', await f.$eval('.thread[data-step="end"]', t => !t.hidden && t.getClientRects().length > 0));
+  await mcp.reply('answered after the change', '003-after-pc1.html', 'end');
+  check('the end thread goes on', (await lastClaude(page, 'answered after the change'))?.step === 'end');
+});
+
+scenario('board events wake Claude, with the step to talk in', async ({page, ctx}) => {
+  const lines = () => ctx.mon.lines.filter(l => l.startsWith('socratic board'));
+  fs.copyFileSync(path.join(repo, 'examples/pca/boards/002-from-table-to-plot.html'), path.join(SESSION, 'boards', '010-blend2.html'));
+  await until(() => page.evaluate(() => boards.some(b => b.name === '010-blend2.html')));
+  await go(page, '010-blend2.html');
+  const f = await frameOf(page, '010-blend2.html');
+  const n0 = lines().length;
+  await f.click('div.predict .choices button');
+  await f.click('div.predict button[data-c="fair"]');
+  await f.click('div.predict button.primary');
+  const got = await until(() => lines().slice(n0).find(l => / predict \S+: ".*" \(fairly sure\)/.test(l)), 5000);
+  check('a lock-in wakes Claude with its answer and confidence', !!got, got || JSON.stringify(lines().slice(n0)));
+  check('with its verdict', !!got && / → (right|wrong)$/.test(got), got);
+  check('and the step whose thread to answer in: the one the verdict opened', !!got && / · board 010-blend2\.html · step 2 · predict /.test(got), got);
+  check('which is the step on screen now', await f.$eval('section.step.current', s => [...document.querySelectorAll('section.step')].indexOf(s) + 1) === 2);
+  const post = ev => page.evaluate(e => fetch('/event', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(e)}), ev);
+  const n1 = lines().length;
+  await post({board: '002-x.html', type: 'showme', data: {id: 'q2s', answer: 'Standardise', correct: false, attempt: 1, step: 3}});
+  await post({board: '002-x.html', type: 'comment', data: {text: 'an old comment event'}});
+  await post({board: '002-x.html', type: 'error', data: {message: 'TypeError: p is undefined'}});
+  await post({board: '002-x.html', type: 'error', data: {message: 'TypeError: p is undefined'}});
+  await post({board: '002-x.html', type: 'error', data: {message: 'board contract: steps are not siblings'}});
+  await post({board: '002-x.html', type: 'hint', data: {hint: 'Hint 1', after_s: 95}});
+  await post({board: '002-x.html', type: 'step', data: {step: 2}});
+  await post({board: '002-x.html', type: 'view'});
+  await until(() => lines().length - n1 >= 2, 4000);
+  await sleep(600);
+  const L = lines().slice(n1);
+  check('a Show me try (with its step) and an error each wake Claude', L.some(l => /step 3 · show me q2s, try 1: "Standardise" → wrong$/.test(l)) && L.some(l => /error on the board: "TypeError: p is undefined"$/.test(l)), JSON.stringify(L));
+  check('the same error is reported once', L.filter(l => l.includes('TypeError')).length === 1);
+  check('comments, contract errors, hints, steps and views do not wake Claude', L.length === 2, `${L.length} lines`);
+  check('a board line raises no waiting flag (no reply is owed)', !fs.existsSync(path.join(HOME, '.chat-waiting')));
+  check('and shows no "thinking"', (await working(page)).length === 0);
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const n2 = lines().length;
+  await page.evaluate(p => fetch('/sketch', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({board: '002-x.html', png: p})}), png);
+  const sk = await until(() => lines().slice(n2).find(l => /sketch sent: sketches\/002-x-\d+\.png \(look at it\)$/.test(l)), 4000);
+  check('a sketch sent wakes Claude with its file', !!sk, sk || JSON.stringify(lines().slice(n2)));
+  ctx.mon.kill(); kids.delete(ctx.mon); await sleep(300);
+  ctx.mon = startMonitor(); await sleep(1500);
+  check('a restarted monitor does not replay board events', !ctx.mon.lines.some(l => l.startsWith('socratic board')), JSON.stringify(ctx.mon.lines));
+  await post({board: '002-x.html', type: 'error', data: {message: 'after the restart'}});
+  check('and reports the next one', !!(await until(() => ctx.mon.lines.some(l => l.includes('after the restart')), 4000)));
+});
+
+scenario('the comment box is gone; Copy JSON only without the chat', async ({page}) => {
+  const f = await frameOf(page);
+  check('no comment box on a board', !(await f.$('.board-notes, #board-comment')));
+  check('no Comments toggle in the header', !(await page.$('#notes')));
+  check('Copy JSON hidden while Claude reads the chat', await f.evaluate(() => { const b = [...document.querySelectorAll('.board-end button')].find(b => b.textContent === 'Copy JSON'); return !!b && !b.getClientRects().length; }));
+});
+
+// ---- the system around it ------------------------------------------------------------------------------------------
+scenario('reply tool errors: empty text; no canvas running', async ({mcp, ctx}) => {
+  const e = await mcp.reply('   ');
+  check('empty reply is an error', e.isError === true, JSON.stringify(e));
+  ctx.server.kill(); kids.delete(ctx.server);
+  const mcp2 = startMcp(); await mcp2.rpc('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'qa', version: '0'}});
+  const r = await mcp2.reply('anyone there?');
+  check('reply with no canvas is an error, not "sent"', r.isError === true, JSON.stringify(r));
+  const r2 = await mcp.reply('to the last known session');
+  note('reply from a server that knew the session, canvas now down', JSON.stringify(r2));
+  ctx.server = startServer(); await waitUp();
+  await until(() => ctx.page.textContent('#link').then(t => t === 'live'), 50000);
+});
+
+scenario('malformed chat.jsonl lines are skipped', async ({page, ctx}) => {
+  const b = await shownBoard(page);
+  fs.appendFileSync(path.join(SESSION, 'chat.jsonl'), `not json\n{"from": "claude"}\n{"from": "claude", "text": "after junk", "board": "${b}", "step": "end"}\n`);
+  check('the board survives junk and shows the next good line', !!(await until(async () => (await msgs(page)).some(m => m.text === 'after junk'))));
+  check('no page errors', ctx.errors.length === 0, ctx.errors.join(' | '));
+});
+
+scenario('screens: light, dark, narrow', async ({browser, mcp, page}) => {
+  await go(page, '002-from-table-to-plot.html');
+  await type(page, 'show me a table');
+  await mcp.reply('A table:\n```\n  term   meaning\n  ─────  ──────────────────\n  PC1    direction of most spread\n  λ₁     its variance\n```\nWhich is bigger, λ₁ or λ₂?');
+  await lastClaude(page, 'Which is bigger');
+  await sleep(400);
+  await page.screenshot({path: path.join(SHOTS, 'light.png')});
+  for (const [name, opts] of [['dark', {colorScheme: 'dark', viewport: {width: 1280, height: 800}}], ['narrow', {viewport: {width: 390, height: 760}}]]) {
+    const c = await browser.newContext(opts); const p = await c.newPage();
+    await p.goto(URL + '#002-from-table-to-plot'); await frameOf(p); await sleep(600);
+    const f = await frameOf(p);
+    await f.evaluate(() => document.querySelector('.thread .msg.claude:last-of-type')?.scrollIntoView({block: 'center'}));
+    await sleep(200);
+    await p.screenshot({path: path.join(SHOTS, `${name}.png`)});
+    if (name === 'narrow') {
+      check('narrow: the board does not scroll sideways', await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      check('narrow: the header fits', await p.evaluate(() => document.querySelector('header').scrollWidth <= innerWidth + 1));
+    }
+    await c.close();
+  }
+});
+
+scenario('chat.jsonl cut short or replaced: monitor and boards recover', async ({page, mcp, ctx}) => {
+  await type(page, 'before truncation'); await mcp.reply('fine'); await lastClaude(page, 'fine');
+  fs.writeFileSync(path.join(SESSION, 'chat.jsonl'), '');  // e.g. a merge from another machine replaced it
+  await sleep(500);
+  const n0 = ctx.mon.lines.length;
+  await type(page, 'after truncation');
+  const got = await until(() => ctx.mon.lines.slice(n0).some(l => l.includes('after truncation')), 4000);
+  check('monitor delivers the next message', !!got, JSON.stringify(ctx.mon.lines.slice(n0)));
+  await mcp.reply('still here');
+  check('the board shows the reply written after the truncation', !!(await lastClaude(page, 'still here')));
+  const texts = (await msgs(page)).map(m => m.text);
+  check('the board re-drew from the new file (old history gone, no duplicates)', !texts.includes('before truncation') && texts.filter(t => t === 'after truncation').length === 1, JSON.stringify(texts));
+});
+
+scenario('canvas switches session: monitor follows, nothing replayed', async ({page, mcp, ctx}) => {
+  const other = path.join(HOME, 'other');
+  fs.mkdirSync(path.join(other, 'boards'), {recursive: true});
+  fs.copyFileSync(path.join(SESSION, 'boards', '002-from-table-to-plot.html'), path.join(other, 'boards', '000-x.html'));
+  // the other session has an old, answered chat and one unanswered message from before
+  fs.writeFileSync(path.join(other, 'chat.jsonl'), [
+    {t: '2026-12-01T10:00:00.000+01:00', from: 'learner', text: 'old answered', board: '000-x.html', cid: 'o1'},
+    {t: '2026-12-01T10:00:05.000+01:00', from: 'claude', text: 'old answer'},
+    {t: '2026-12-01T10:01:00.000+01:00', from: 'learner', text: 'old unanswered', board: '000-x.html', step: 1, cid: 'o2'}].map(r => JSON.stringify(r)).join('\n') + '\n');
+  ctx.server.kill(); kids.delete(ctx.server);
+  const n0 = ctx.mon.lines.length;
+  ctx.server = spawn('python3', [path.join(repo, 'canvas/server.py'), other, '--port', String(PORT)], {stdio: 'ignore'}); kids.add(ctx.server);
+  await waitUp(); await sleep(3000);
+  const lines = ctx.mon.lines.slice(n0);
+  check('the unanswered message of the new session is delivered', lines.some(l => l.includes('old unanswered')), JSON.stringify(lines));
+  check('the answered one is not replayed', !lines.some(l => l.includes('old answered')));
+  await until(() => page.textContent('#link').then(t => t === 'live'), 50000);
+  await page.goto(URL); await frameOf(page);
+  const texts = await until(async () => { const t = (await msgs(page)).map(m => m.text); return t.includes('old answer') && t; });
+  check('the board shows the new session\'s chat', !!texts && !texts.includes('still here'), JSON.stringify(texts));
+  await mcp.reply('answer in the other session');
+  check('the reply goes to the session the canvas now serves, in the waiting thread', fs.readFileSync(path.join(other, 'chat.jsonl'), 'utf8').split('\n').filter(Boolean).map(JSON.parse).some(r => r.text === 'answer in the other session' && r.board === '000-x.html' && r.step === 1));
+  ctx.server.kill(); kids.delete(ctx.server);
+  ctx.server = startServer(); await waitUp(); await sleep(2500);
+  await page.goto(URL + '#002-from-table-to-plot'); await frameOf(page);
+});
+
+scenario('monitor started before any canvas', async ({page, mcp, ctx}) => {
+  ctx.server.kill(); kids.delete(ctx.server);
+  ctx.mon.kill(); kids.delete(ctx.mon);
+  await sleep(300);
+  ctx.mon = startMonitor(); await sleep(1500);   // no canvas yet
+  ctx.server = startServer(); await waitUp();
+  await until(() => page.textContent('#link').then(t => t === 'live'), 50000); await sleep(2500);
+  const t0 = Date.now();
+  await type(page, 'first after canvas came up');
+  const got = await until(() => ctx.mon.lines.some(l => l.includes('first after canvas came up')), 4000);
+  check('delivered once the canvas is up', !!got, `${Date.now() - t0} ms`);
+  await mcp.reply('ok');
+});
+
+scenario('foreign pages cannot post into the chat', async () => {
+  const post = (headers, body = {text: 'injected'}) => fetch(URL + 'chat', {method: 'POST', headers: {'Content-Type': 'application/json', ...headers}, body: JSON.stringify(body)}).then(r => r.status);
+  check('another origin is refused', (await post({Origin: 'https://evil.example'})) === 403);
+  const hostStatus = await new Promise(r => require('http').request({host: '127.0.0.1', port: PORT, path: '/chat', method: 'POST', headers: {Host: 'evil.example:8699', 'Content-Type': 'application/json'}}, res => r(res.statusCode)).end(JSON.stringify({text: 'injected'})));
+  check('a rebound host name is refused', hostStatus === 403, String(hostStatus));
+  check('null origin (sandboxed iframe, file://) is refused', (await post({Origin: 'null'})) === 403);
+  check('the canvas\'s own origin is accepted', (await post({Origin: `http://127.0.0.1:${PORT}`}, {text: 'own origin'})) === 204);
+  note('no Origin header (curl, a local script) is accepted by design', String(await post({}, {text: 'no origin'})));
+  check('nothing injected reached the chat', !chatLog().some(r => r.text === 'injected'));
+});
+
+scenario('odd input: lone surrogate, control characters, non-string fields, odd steps', async ({page, mcp, ctx}) => {
+  const n0 = ctx.mon.lines.length;
+  const b = await shownBoard(page);
+  const st = await page.evaluate(async b => (await fetch('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: 'pasted \ud83d half an emoji', cid: 'sur1', board: b, step: 1})})).status, b);
+  check('a lone surrogate is accepted, not a server error', st === 204, String(st));
+  const st2 = await page.evaluate(async () => (await fetch('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: 'bell\u0007 nul\u0000 esc\u001b[31m red', cid: {x: 1}, board: ['a'], cols: '80', step: {}, label: 7})})).status);
+  check('control characters and odd field types are accepted', st2 === 204, String(st2));
+  const odd = chatLog().findLast(r => String(r.text).startsWith('bell'));
+  check('an odd step becomes the board\'s end', odd?.step === 'end' && !('label' in odd), JSON.stringify(odd));
+  for (const step of [0, -1, 1000, true, '2']) await page.evaluate(async s => fetch('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: 'odd step ' + JSON.stringify(s), step: s})}), step);
+  await sleep(300);
+  check('steps out of range, booleans and strings become the end', chatLog().filter(r => String(r.text).startsWith('odd step')).every(r => r.step === 'end'));
+  const lines = await until(() => ctx.mon.lines.length - n0 >= 7 && ctx.mon.lines.slice(n0), 3000);
+  check('monitor delivers them all, one line each', !!lines && lines.length === 7 && lines.every(l => l.startsWith('socratic chat')), JSON.stringify(lines));
+  check('a terminal escape reaches Claude escaped, not raw', !!lines && !lines.join('').includes('\u001b'));
+  const all = fs.readFileSync(path.join(SESSION, 'chat.jsonl'), 'utf8').split('\n').filter(Boolean);
+  check('every line of chat.jsonl still parses', all.every(l => { try { JSON.parse(l); return true; } catch { return false; } }));
+  check('server still up', (await fetch(URL + 'session')).ok);
+  await mcp.reply('ok after odd input', b, 1);
+  await clear(mcp);
+  const fresh = await page.context().newPage();
+  await fresh.goto(URL + '#' + b.replace(/\.html$/, ''));
+  const loaded = await until(async () => (await frameOf(fresh)) && (await msgs(fresh)).some(m => m.text === 'ok after odd input'), 5000);
+  check('a viewer opened afterwards still loads the threads', !!loaded);
+  check('the message with half an emoji is shown', !!loaded && (await msgs(fresh)).some(m => m.text.includes('half an emoji')));
+  await fresh.close();
+});
+
+scenario('many writers at once: every line whole', async ({ctx, mcp, page}) => {
+  const b = await shownBoard(page);
+  const big = i => `${i} ` + 'æøå🧬'.repeat(1400);  // ~7000 characters, ~15 KB in UTF-8: more than one buffer
+  const posts = Array.from({length: 30}, (_, i) => fetch(URL + 'chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: big(i), cid: 'w' + i, board: b, step: 1})}));
+  const replies = Array.from({length: 20}, (_, i) => mcp.reply(`reply ${i} ` + '─'.repeat(9000), b, 1));
+  const home2 = path.join(work, 'home2'); fs.mkdirSync(home2, {recursive: true});
+  fs.writeFileSync(path.join(home2, '.chat-waiting'), flagFor(SESSION));  // its own flag: the replies lower the main one
+  const hooks = Array.from({length: 30}, (_, i) => hook('Read', {file_path: `/x/f${i}.md`}, home2));
+  const st = await Promise.all(posts.map(p => p.then(r => r.status)));
+  await Promise.all([...replies, ...hooks]);
+  await sleep(800);
+  const raw = fs.readFileSync(path.join(SESSION, 'chat.jsonl'), 'utf8').split('\n').filter(Boolean);
+  const parsed = raw.map(l => { try { return JSON.parse(l); } catch { return null; } });
+  check('all 30 big posts accepted', st.every(x => x === 204), JSON.stringify([...new Set(st)]));
+  check('every line parses (no interleaving)', parsed.every(Boolean), `${parsed.filter(x => !x).length} broken of ${raw.length}`);
+  check('all 30 learner lines whole', parsed.filter(r => r?.cid?.startsWith?.('w') && r.from === 'learner' && r.text.length > 6000).length === 30);
+  check('all 20 replies whole', parsed.filter(r => r?.from === 'claude' && /^reply \d+ ─{9000}$/.test(r.text)).length === 20);
+  check('all 30 statuses whole', parsed.filter(r => r?.kind === 'status' && /f\d+\.md/.test(r.text)).length === 30);
+  await until(() => ctx.mon.lines.filter(l => /learner: "\d+ æøå/.test(l)).length >= 30, 5000);
+  check('monitor delivered all 30', ctx.mon.lines.filter(l => /learner: "\d+ æøå/.test(l)).length === 30);
+  await clear(mcp);
+});
+
+scenario('reply server survives malformed requests', async ({mcp}) => {
+  const raw = (obj) => new Promise(r => { mcp.stdin.write(JSON.stringify(obj) + '\n'); setTimeout(r, 150); });
+  await raw([{jsonrpc: '2.0', id: 900, method: 'tools/list'}]);              // a batch
+  await raw({jsonrpc: '2.0', id: 901, method: 'tools/call', params: ['x']}); // params not an object
+  mcp.stdin.write('not json at all\n');
+  const r1 = await mcp.rpc('tools/call', {name: 'reply', arguments: 'just a string'});
+  check('arguments that are not an object: an error, not a crash', !!(r1.error || r1.result?.isError), JSON.stringify(r1).slice(0, 120));
+  const r2 = await mcp.rpc('tools/call', {name: 'nope', arguments: {}});
+  check('unknown tool: an error', !!r2.error, JSON.stringify(r2).slice(0, 120));
+  const r3 = await mcp.reply('still alive?');
+  check('the reply tool still works afterwards', /^sent to /.test(r3?.content?.[0]?.text || ''), JSON.stringify(r3));
+});
+
+scenario('a flag left up goes stale', async () => {
+  const flag = path.join(HOME, '.chat-waiting');
+  fs.writeFileSync(flag, flagFor(SESSION));
+  const old = Date.now() / 1000 - 31 * 60; fs.utimesSync(flag, old, old);
+  const before = chatLog().length;
+  await hook('Read', {file_path: '/x/stale.md'});
+  check('a 31-minute-old flag is ignored by the hook', chatLog().length === before);
+  fs.unlinkSync(flag);
+});
+
+scenario('long history: 3000 lines in one thread load fast', async ({browser}) => {
+  const lines = [];
+  for (let i = 0; i < 1500; i++) {
+    lines.push({t: new Date(Date.UTC(2026, 11, 1, 9, 0, i)).toISOString(), from: 'learner', text: `question ${i}`, cid: 'h' + i, board: '002-from-table-to-plot.html', step: 1});
+    lines.push({t: new Date(Date.UTC(2026, 11, 1, 9, 0, i, 500)).toISOString(), from: 'claude', text: `answer ${i}\n` + '```\n+--+\n|  |\n+--+\n```', board: '002-from-table-to-plot.html', step: 1});
+  }
+  fs.appendFileSync(path.join(SESSION, 'chat.jsonl'), lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+  const c = await browser.newContext({viewport: {width: 1280, height: 800}}); const p = await c.newPage();
+  p.on('pageerror', e => note('long history page error', e.message));
+  const t0 = Date.now();
+  await p.goto(URL + '#002-from-table-to-plot');
+  const done = await until(async () => { const f = await frameOf(p); return f && f.evaluate(() => [...document.querySelectorAll('.thread .msg.claude')].at(-1)?.textContent.includes('answer 1499')); }, 8000);
+  const ms = Date.now() - t0;
+  check('3000 lines drawn in under 2 s', !!done && ms < 2000, `${ms} ms`);
+  const f = await frameOf(p);
+  const tt = Date.now(); await f.click('.thread[data-step="1"] textarea'); await p.keyboard.type('typing stays quick');
+  note('typing 18 characters with 3000 messages on the board', `${Date.now() - tt} ms`);
+  await c.close();
+});
+
+scenario('the flag belongs to one Claude session', async ({page, mcp}) => {
+  const flag = path.join(HOME, '.chat-waiting');
+  await type(page, 'whose flag');
+  await until(() => fs.existsSync(flag));
+  const fl = JSON.parse(fs.readFileSync(flag, 'utf8'));
+  check('the monitor writes its session and Claude process into the flag', fl.session === SESSION && fl.claude === CLAUDE_PID, JSON.stringify(fl));
+  const before = chatLog().length;
+  await hook('Read', {file_path: '/x/other-session.md'}, HOME, {CLAUDE_PID: '999999'});
+  check("another Claude session's tool call posts no status", chatLog().length === before);
+  await hook('Read', {file_path: '/x/own-session.md'});
+  check("the owning session's tool call does", chatLog().some(r => r.kind === 'status' && r.text.includes('own-session.md')));
+  fs.writeFileSync(flag, flagFor('/some/other/session'));
+  await mcp.reply('answer');
+  check('a reply leaves another session\'s flag alone', fs.existsSync(flag));
+  await type(page, 'whose flag, again');
+  await until(() => chatLog().some(r => r.kind === 'delivered' && r.cid === chatLog().findLast(x => x.text === 'whose flag, again')?.cid));
+  fs.writeFileSync(flag, flagFor(SESSION));
+  await mcp.reply('answer again');
+  check('a reply lowers its own session\'s flag', !fs.existsSync(flag));
+  fs.writeFileSync(flag, SESSION);  // the old format, from a monitor started before this change
+  const n = chatLog().length;
+  const h = await hook('Read', {file_path: '/x/old-flag.md'});
+  check('an old-format flag: no status, no error', chatLog().length === n && h.code === 0 && h.out === '', JSON.stringify({n, now: chatLog().length, last: chatLog().slice(n), h}));
+  fs.unlinkSync(flag);
+});
+
+// ---- chat or terminal ----------------------------------------------------------------------------------------------
+const places = p => p.evaluate(() => [...document.querySelectorAll('#stage iframe')].flatMap(f => {
+  try { return [...f.contentDocument.querySelectorAll('[data-place]')].map(e => e.textContent); } catch { return []; } }));
+const boardText = async p => (await frameOf(p))?.evaluate(() => document.body.innerText) || '';
+const openBoxes = async p => (await frameOf(p)).$$eval('.thread', ts => ts.filter(t => !t.hidden && !t.querySelector('.thread-box').hidden && t.getClientRects().length).length);
+
+scenario('a recall answered in its thread: sending checks it, how sure from the words, Claude is not woken', async ({page, mon, mcp}) => {
+  fs.writeFileSync(path.join(SESSION, 'boards', '011-recall.html'), `<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>Q11 · recall</title></head><body><main><h1>Q11 · recall</h1>
+<section class="step"><h2>From memory</h2><div class="recall" data-id="r1"><p>What does the 6.6% residue hold?</p>
+<div class="answer"><p>Mislabels and lookalike species, not random error.</p></div></div>
+<p><button class="primary" data-next>Next: the rest</button></p></section>
+<section class="step"><h2>Next</h2><p>The rest of the board.</p></section></main></body></html>`);
+  await until(() => page.evaluate(() => boards.some(b => b.name === '011-recall.html')), 8000);
+  await go(page, '011-recall.html');
+  let f = await frameOf(page, '011-recall.html');
+  const look = () => f.$eval('div.recall', b => {
+    const vis = e => !!e && !e.hidden && !!e.getClientRects().length;
+    const step = b.closest('section.step'), box = step.querySelector('.thread textarea');
+    return {bar: vis(b.querySelector('.where')) ? b.querySelector('.where').textContent : null, box: vis(b.querySelector(':scope > textarea')),
+            ask: vis(b.querySelector('p.ask')), ph: box?.placeholder, sureButtons: b.querySelectorAll('[aria-label="How sure you are"]').length,
+            checkButton: [...b.querySelectorAll('button')].some(x => /Check my answer/.test(x.textContent)),
+            need: vis(b.querySelector('.need')) ? b.querySelector('.need').textContent : null,
+            how: [...b.querySelectorAll(':scope > p.muted')].filter(vis).map(p => p.textContent).join(' | ') || null,
+            next: vis(step.querySelector('[data-next]')), shown: document.querySelectorAll('section.step.shown').length,
+            answer: vis(b.querySelector('.answer')), due: !!step.querySelector('.thread.due'),
+            ring: box ? getComputedStyle(box).boxShadow !== 'none' : false};
+  });
+  let s = await until(async () => { const v = await look(); return v.bar && v; });
+  check('the recall shows the black bar to answer in the chat, saying how sure, and no box of its own',
+        !!s && /^Answer in the chat (to the right|below) from memory, in a few words, and say how sure you are/.test(s.bar) && !s.box && !s.ask, JSON.stringify(s));
+  check('no confidence buttons and no Check button', s && !s.sureButtons && !s.checkButton, JSON.stringify(s));
+  check('Next is hidden until the recall is answered', s && !s.next, JSON.stringify(s));
+  check('its thread asks for the answer from memory and how sure', /^From memory, and how sure you are/.test(s?.ph || ''), s?.ph);
+  check('and is marked as the box the board waits on (a ring around it)', s?.due && s?.ring, JSON.stringify(s));
+  // a question first: it goes to Claude, and is not the answer
+  let n0 = mon.lines.length;
+  await type(page, 'What does residue mean here?', 1);
+  let rec = chatLog().findLast(r => r.from === 'learner');
+  check('a question ending in "?" is not the answer: it reaches Claude', !rec?.recall && !!(await until(() => mon.lines.slice(n0).find(l => l.includes('residue mean')), 4000)), JSON.stringify(rec));
+  await mcp.reply('The 6.6% of spectra whose species disagrees.', '011-recall.html', 1);
+  await clear(mcp);
+  n0 = mon.lines.length;
+  await type(page, 'mislabels, I think', 1);
+  rec = chatLog().findLast(r => r.from === 'learner');
+  check('the message is the recall\'s answer in chat.jsonl', rec?.recall === 'r1' && rec?.step === 1, JSON.stringify(rec));
+  s = await until(async () => { const v = await look(); return v.need && v; }, 3000);
+  check('an answer with no confidence is asked for one, and the answer stays hidden', !!s && /^How sure are you\?/.test(s.need) && !s.answer && /^How sure/.test(s.ph || ''), JSON.stringify(s));
+  await sleep(800);
+  check('it does not wake Claude', !mon.lines.slice(n0).some(l => l.includes('mislabels, I think')), mon.lines.slice(n0).join(' | '));
+  check('no "thinking", no waiting flag', (await working(page)).length === 0 && !fs.existsSync(path.join(HOME, '.chat-waiting')));
+  check('it is marked as the answer', (await msgs(page)).find(m => m.text.includes('mislabels'))?.meta === 'your answer');
+  check('a question to Claude and an answer still waiting for how sure keep the box marked', (await look()).due);
+  // reloaded before the confidence: the answer is still the recall's, and it still asks how sure
+  await page.reload(); await frameOf(page); await go(page, '011-recall.html');
+  f = await frameOf(page, '011-recall.html');
+  s = await until(async () => { const v = await look(); return v.need && v; }, 5000);
+  check('after a reload, the answer in the thread still counts and it still asks how sure', !!s && !s.answer, JSON.stringify(s));
+  await type(page, 'fairly sure', 1);
+  s = await until(async () => { const v = await look(); return v.answer && v; }, 3000);
+  check('saying how sure checks it: the answer shows, with the confidence read back', !!s && /You were fairly sure\. How did your answer compare\?/.test(s.how || '') && !s.bar && !s.need, JSON.stringify(s));
+  check('Next still hidden: the score is not in yet', s && !s.next, JSON.stringify(s));
+  await f.click('div.recall button[data-self="partly"]');
+  const line = await until(() => mon.lines.slice(n0).find(l => l.includes('recall r1')));
+  check('the score reaches Claude as one board line with the answer', /step 1 · recall r1: "mislabels, I think\\nfairly sure" \(fairly sure\) → learner says partly/.test(line || ''), line);
+  s = await look();
+  check('then the next step shows, the [data-next] stays hidden (it would skip a step), and the thread asks for questions again',
+        s.shown === 2 && !s.next && /^Ask about this step/.test(s.ph || ''), JSON.stringify(s));
+  check('checked: the box is no longer marked, and no other thread is', !s.due && !s.ring && !(await f.$('.thread.due')), JSON.stringify(s));
+  await page.reload(); await frameOf(page); await go(page, '011-recall.html');
+  f = await frameOf(page, '011-recall.html');
+  s = await until(async () => { const v = await look(); return v.answer && v; });
+  check('reloaded after the check: answered, still no box, Next still hidden, not marked', !!s && !s.box && !s.bar && !s.next && s.shown === 2 && !s.due, JSON.stringify(s));
+  await f.evaluate(() => document.querySelector('div.recall').scrollIntoView());
+  await sleep(300); await page.screenshot({path: path.join(SHOTS, 'recall-thread.png')});
+  // one message with how sure in it is checked at once; "can't recall" is a miss
+  fs.writeFileSync(path.join(SESSION, 'boards', '012-recall-2.html'), `<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>Q12 · recall</title></head><body><main><h1>Q12 · recall</h1>
+<section class="step"><h2>From memory</h2><div class="recall" data-id="r2" data-stay><p>What is PC1?</p>
+<div class="answer"><ol class="units"><li>The direction of greatest variance.</li><li>Through the centre of the data.</li></ol></div></div>
+<div class="recall" data-id="r3"><p>And PC2?</p><div class="answer"><p>The next, orthogonal to PC1.</p></div></div></section>
+<section class="step"><h2>Next</h2><p>The rest.</p></section></main></body></html>`);
+  await until(() => page.evaluate(() => boards.some(b => b.name === '012-recall-2.html')), 8000);
+  await go(page, '012-recall-2.html');
+  f = await frameOf(page, '012-recall-2.html');
+  await until(() => f.$eval('div.recall .where', e => !e.hidden));
+  n0 = mon.lines.length;
+  await type(page, 'Commensals and the extra colony. That is what I remember. Fairly sure.', 1);
+  const r2 = await until(() => mon.lines.slice(n0).find(l => l.includes('recall r2')), 1000).catch(() => null);
+  const shown2 = await f.$eval('div.recall[data-id="r2"] .answer', e => !e.hidden);
+  check('one message with "fairly sure" is checked at once ("what I remember" is not "can\'t recall")', shown2 && !r2, String(shown2));
+  // its idea units: a tick for each one the answer had, then Done
+  const noSelf = await f.$$eval('div.recall[data-id="r2"] button[data-self]', bs => bs.every(b => b.closest('[hidden]')));
+  await f.click('div.recall[data-id="r2"] button.unit[data-unit="2"]');
+  await f.click('div.recall[data-id="r2"] button.primary');
+  const u2 = await until(() => mon.lines.slice(n0).find(l => l.includes('recall r2')), 4000).catch(() => null);
+  check('a recall with idea units is scored a tick per idea: the line says which it had', noSelf
+        && /recall r2: .* → learner says partly \(ideas had: 2, of 2\)/.test(u2 || ''), u2);
+  await type(page, "can't recall", 1);
+  const r3 = await until(() => mon.lines.slice(n0).find(l => l.includes('recall r3')), 4000);
+  check('"can\'t recall" in a few words: the second recall shows its answer as a miss', /recall r3: "can't recall" → learner says missed it/.test(r3 || ''), r3);
+});
+
+scenario('chat or terminal: boards follow the monitor', async ({page, mcp, ctx}) => {
+  fs.copyFileSync(path.join(repo, 'canvas/intro.html'), path.join(SESSION, 'boards', '000-how-this-works.html'));
+  await sleep(1200);
+  for (const n of fs.readdirSync(path.join(SESSION, 'boards')).sort()) { await go(page, n); }
+  await sleep(400);
+  let ps = await places(page);
+  check('listening: every place on every board says the chat', ps.length > 0 && ps.every(t => /\bthe chat\b/i.test(t) && !/terminal/i.test(t)), `${ps.length} places: ${[...new Set(ps)].join(' | ')}`);
+  await go(page, '000-how-this-works.html');
+  const intro = await boardText(page);
+  check('the intro says the chat by each step is where you answer', intro.includes('The chat by each step is where you answer in words') && intro.includes('on the board and in the chat.'), intro.slice(0, 200));
+  // The intro was left for later boards: no step is current, so its threads offer "Ask about this step" instead.
+  const asks = await (await frameOf(page)).$$eval('.thread', ts => ts.filter(t => !t.hidden && t.getClientRects().length && !t.querySelector('.thread-ask').hidden).length);
+  check('listening: a board come back to offers "Ask about this step", no box open', asks >= 1 && (await openBoxes(page)) === 0, String(asks));
+  await go(page, '002-from-table-to-plot.html');
+  ctx.mon.kill(); kids.delete(ctx.mon);
+  const closed = await until(async () => (await openBoxes(page)) === 0, 15000);
+  check('monitor gone: no thread takes input', !!closed);
+  check('but what was said stays readable', (await msgs(page)).length > 0);
+  await sleep(400);
+  ps = await places(page);
+  check('monitor gone: every place says the terminal again', ps.length > 0 && ps.every(t => /\bthe terminal\b/i.test(t)), [...new Set(ps)].join(' | '));
+  await go(page, '000-how-this-works.html');
+  check('the intro says the terminal again', (await boardText(page)).includes('The terminal is where you answer in words'));
+  check('and shows no thread (nothing said on it)', await (await frameOf(page)).$$eval('.thread', ts => ts.every(t => t.hidden)));
+  await go(page, '002-from-table-to-plot.html');
+  const b = await shownBoard(page);
+  await page.evaluate(b => fetch('/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: 'sent while nobody reads', cid: 'nobody1', board: b, step: 1})}), b);
+  await sleep(500);
+  check('no "thinking" while nobody reads', (await working(page)).length === 0);
+  ctx.mon = startMonitor();
+  check('monitor back: the threads open again', !!(await until(async () => (await openBoxes(page)) >= 1, 15000)));
+  const got = await until(() => ctx.mon.lines.some(l => l.includes('sent while nobody reads')), 5000);
+  check('the waiting message is delivered once it is back', !!got);
+  check('and marked delivered', !!(await until(async () => (await msgs(page)).some(m => m.text === 'sent while nobody reads' && m.meta === 'delivered'))));
+  await sleep(400);
+  ps = await places(page);
+  check('monitor back: the boards say the chat again', ps.every(t => /\bthe chat\b/i.test(t)), [...new Set(ps)].join(' | '));
+  await mcp.reply('back');
+});
+
+scenario('no monitor and no chat history: no threads at all', async ({browser, ctx}) => {
+  const bare = path.join(HOME, 'bare');
+  fs.mkdirSync(path.join(bare, 'boards'), {recursive: true});
+  fs.copyFileSync(path.join(repo, 'canvas/intro.html'), path.join(bare, 'boards', '000-how-this-works.html'));
+  ctx.mon.kill(); kids.delete(ctx.mon);
+  ctx.server.kill(); kids.delete(ctx.server);
+  const srv = spawn('python3', [path.join(repo, 'canvas/server.py'), bare, '--port', String(PORT)], {stdio: 'ignore'}); kids.add(srv);
+  await waitUp();
+  const c = await browser.newContext({viewport: {width: 1280, height: 800}}); const p = await c.newPage();
+  await p.goto(URL); const f = await frameOf(p);
+  await sleep(1200);
+  check('no thread shows', await f.$$eval('.thread', ts => ts.every(t => t.hidden)));
+  check('Copy JSON shows at the board\'s end instead', await f.evaluate(() => { board.next(); const b = [...document.querySelectorAll('.board-end button')].find(b => b.textContent === 'Copy JSON'); return !!b && b.getClientRects().length > 0; }));
+  check('the intro says the terminal', (await boardText(p)).includes('The terminal is where you answer in words'));
+  ctx.mon = startMonitor();
+  const on = await until(async () => (await openBoxes(p)) >= 1, 15000);
+  check('a monitor starts: the thread opens without a reload', !!on);
+  await sleep(500);
+  check('and the intro now says the chat', (await boardText(p)).includes('The chat by each step is where you answer in words'));
+  await p.screenshot({path: path.join(SHOTS, 'intro-chat.png')});
+  await c.close();
+  ctx.mon.kill(); kids.delete(ctx.mon);
+  srv.kill(); kids.delete(srv);
+  ctx.server = startServer(); await waitUp();
+  ctx.mon = startMonitor(); await sleep(2500);
+});
+
+scenario('a board left for a later one marks no step as current, after a reload too', async ({page}) => {
+  const mk = (n, t) => fs.writeFileSync(path.join(SESSION, 'boards', n), `<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>${t}</title></head><body><main><h1>${t}</h1><section class="step"><h2>One</h2><p>First.</p></section>
+<section class="step"><h2>Two</h2><p>Second.</p></section></main></body></html>`);
+  mk('013-left-a.html', 'Q13 · left'); mk('014-left-b.html', 'Q14 · newest');
+  await until(() => page.evaluate(() => boards.some(b => b.name === '014-left-b.html')), 8000);
+  const look = async name => (await frameOf(page, name)).evaluate(() => ({
+    done: document.documentElement.classList.contains('board-done'),
+    current: [...document.querySelectorAll('section.step')].findIndex(s => s.classList.contains('current')),
+    faded: [...document.querySelectorAll('section.step.shown')].filter(s => getComputedStyle(s).opacity !== '1').length,
+    bar: [...document.querySelectorAll('section.step')].some(s => getComputedStyle(s, '::before').opacity !== '0')}));
+  await go(page, '013-left-a.html');
+  await (await frameOf(page, '013-left-a.html')).evaluate(() => board.next());
+  await sleep(800);
+  let s = await look('013-left-a.html');
+  check('on the board: its last step is current, with the bar, the first faded', !s.done && s.current === 1 && s.bar && s.faded === 1, JSON.stringify(s));
+  await go(page, '014-left-b.html');
+  await go(page, '013-left-a.html');
+  await sleep(800);
+  s = await look('013-left-a.html');
+  check('back on it after a later board: no step current, no bar, none faded', s.done && s.current === -1 && !s.bar && s.faded === 0, JSON.stringify(s));
+  await page.reload(); await frameOf(page); await go(page, '013-left-a.html'); await sleep(800);
+  s = await look('013-left-a.html');
+  check('after a reload too (the viewer learns what was seen from events.jsonl)', s.done && s.current === -1 && !s.bar, JSON.stringify(s));
+  check('and › does not call the seen board new', !(await page.$eval('#next', n => n.classList.contains('fresh'))));
+  await go(page, '014-left-b.html'); await sleep(800);
+  s = await look('014-left-b.html');
+  check('the newest board still marks its current step', !s.done && s.current === 0 && s.bar, JSON.stringify(s));
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+(async () => {
+  fresh();
+  const ctx = {server: startServer(), errors: []};
+  await waitUp();
+  ctx.mon = startMonitor();
+  const mcp = startMcp();
+  await mcp.rpc('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'qa', version: '0'}});
+  const browser = await chromium.launch();
+  const context = await browser.newContext({viewport: {width: 1280, height: 800}});
+  const page = await context.newPage();
+  ctx.page = page;
+  page.on('pageerror', e => ctx.errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_CONNECTION_REFUSED/.test(m.text())) ctx.errors.push(m.text()); });
+  await page.goto(URL); await frameOf(page); await sleep(2500);  // the monitor's first heartbeat
+  for (const s of scenarios) {
+    if (only && !only.split(',').some(o => s.name.includes(o))) continue;
+    console.log(`\n## ${s.name}`);
+    try { await s.fn({page, browser, mcp, get mon() { return ctx.mon; }, ctx}); }
+    catch (e) { check(`${s.name}: threw`, false, e.message.split('\n')[0]); }
+    await clear(mcp);
+    await sleep(300);
+  }
+  check('no page errors over the whole run', ctx.errors.length === 0, ctx.errors.slice(0, 5).join(' | '));
+  const f = results.filter(r => r.ok === false).length, p = results.filter(r => r.ok).length;
+  console.log(`\n${p} passed, ${f} failed, ${results.filter(r => r.ok === null).length} notes`);
+  if (keep) console.log(`kept: ${work} (screenshots in shots/)`);
+  await browser.close(); cleanup(); process.exit(f ? 1 : 0);
+})().catch(e => { console.error(e); cleanup(); process.exit(1); });

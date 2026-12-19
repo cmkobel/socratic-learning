@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warm-up: what do you already believe about PCA?</title>
+<meta name="kind" content="prompt">
+<meta name="source" content="No data: statements to judge, and a schematic of a table of bins by genes and a cloud of points (points invented)">
+<style>
+  figure { margin: 4px 0 10px; max-width: 660px; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figure text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); }
+  figure text.lab { font-weight: 600; fill: var(--ink); }
+  figcaption { font-size: 12.5px; line-height: 1.45; color: var(--ink-2); margin-top: 4px; }
+  .terms { max-width: 760px; }
+  .terms b { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+<h1>Warm-up: what do you already believe about PCA?</h1>
+
+<section class="step">
+  <p class="terms">In spatial transcriptomics a tissue section is cut into <b>bins</b>, small squares of tissue, and each
+  bin gets a <b>count</b> of transcripts for every gene measured. That makes a table: one row per bin, one column per
+  gene. Each bin is then a point in a space with one axis per gene, and the bins together form a <b>cloud</b>.</p>
+  <p class="terms"><b>PCA</b> (principal component analysis) describes that cloud with new axes, the <b>principal
+  components</b>: PC1, PC2, and so on. A bin's <b>score</b> on a component is its position along that axis.
+  A plot of PC1 against PC2 is the picture most papers show.</p>
+
+  <figure>
+    <svg viewBox="0 0 660 220" role="img" aria-label="Schematic: a table of bins by genes on the left; an arrow to a cloud of points on two gene axes, with a new axis marked with a question mark through the cloud.">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="var(--axis)"/></marker></defs>
+      <!-- the table -->
+      <text class="lab" x="20" y="22">the table</text>
+      <g font-size="12">
+        <text x="20" y="48">bin</text><text x="80" y="48">gene A</text><text x="150" y="48">gene B</text><text x="220" y="48">…</text>
+      </g>
+      <line x1="18" y1="56" x2="250" y2="56" stroke="var(--axis)" stroke-width="1"/>
+      <g>
+        <text x="20" y="76">1</text><text x="96" y="76">12</text><text x="166" y="76">30</text><text x="220" y="76">…</text>
+        <text x="20" y="98">2</text><text x="96" y="98">3</text><text x="166" y="98">8</text><text x="220" y="98">…</text>
+        <text x="20" y="120">3</text><text x="96" y="120">20</text><text x="166" y="120">41</text><text x="220" y="120">…</text>
+        <text x="20" y="142">…</text>
+      </g>
+      <text x="20" y="176">one row per bin,</text>
+      <text x="20" y="192">one column per gene</text>
+      <line x1="268" y1="110" x2="330" y2="110" stroke="var(--axis)" stroke-width="1.4" marker-end="url(#arr)"/>
+      <!-- the cloud -->
+      <text class="lab" x="360" y="22">the cloud</text>
+      <line x1="370" y1="196" x2="630" y2="196" stroke="var(--axis)" stroke-width="1.2" marker-end="url(#arr)"/>
+      <line x1="370" y1="196" x2="370" y2="34" stroke="var(--axis)" stroke-width="1.2" marker-end="url(#arr)"/>
+      <text x="628" y="214" text-anchor="end">gene A</text>
+      <text x="362" y="42" text-anchor="end">gene B</text>
+      <g fill="var(--s1)" opacity="0.8">
+        <circle cx="420" cy="160" r="4"/><circle cx="440" cy="150" r="4"/><circle cx="452" cy="138" r="4"/>
+        <circle cx="470" cy="142" r="4"/><circle cx="486" cy="122" r="4"/><circle cx="500" cy="118" r="4"/>
+        <circle cx="512" cy="104" r="4"/><circle cx="530" cy="96" r="4"/><circle cx="548" cy="84" r="4"/>
+        <circle cx="462" cy="126" r="4"/><circle cx="520" cy="112" r="4"/><circle cx="560" cy="70" r="4"/>
+        <circle cx="436" cy="166" r="4"/><circle cx="494" cy="136" r="4"/><circle cx="538" cy="76" r="4"/>
+      </g>
+      <line x1="400" y1="180" x2="600" y2="60" stroke="var(--ink-2)" stroke-width="1.4" stroke-dasharray="5 4"/>
+      <text class="lab" x="606" y="58">?</text>
+    </svg>
+    <figcaption>What goes in. Two genes only, so the cloud fits on the page; a real panel has hundreds of axes. Where
+    PCA puts its axes, what they mean and when to trust them is what the quiz is about.</figcaption>
+  </figure>
+
+  <p>Mark each statement true or false, and say how sure you are. When you don't know, guess: a confident guess that
+  turns out wrong is the most useful thing you can give me. <b>Choose below.</b></p>
+
+  <ol class="beliefs" data-id="warmup">
+    <li data-truth="false">PCA sorts the bins into groups: each bin comes out assigned to one cluster.</li>
+    <li data-truth="true">PC1 is the direction through the cloud along which the bins are spread out the most.</li>
+    <li data-truth="true">Multiply one gene's counts by 1,000 and leave the rest alone: with no scaling, PC1 can swing round
+      to point along that gene.</li>
+    <li data-truth="true">Across all the bins, the PC1 scores and the PC2 scores are uncorrelated.</li>
+    <li data-truth="false">The component that explains the most variance is the strongest biological signal in the tissue.</li>
+    <li data-truth="true">A smooth gradient across a tissue, with no distinct regions at all, can still draw a curved arch in
+      a plot of PC1 against PC2.</li>
+  </ol>
+</section>
+
+<section class="step" data-where="terminal" data-no-confidence>
+  <h2>Your goal</h2>
+  <p>One question in words: <b>what do you want to be able to explain about PCA at the end?</b> A sentence is enough:
+  a plot you want to read, a decision you want to make, a claim you want to check. The plan is written from it, and the first question's board appears here.</p>
+</section>
+</main>
+</body>
+</html>

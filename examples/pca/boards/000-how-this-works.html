@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How this works</title>
+<meta name="progress" content="Start">
+<meta name="kind" content="prompt">
+<meta name="source" content="How the quiz works, and the learning research behind each part. References marked * are cited from memory and not re-checked; the others were checked on 2026-10-02 (docs/socratic-quiz-v2.md in the plugin repository).">
+<style>
+  .how { max-width: 46em; padding-left: 20px; margin: 0 0 10px; }
+  .how li { margin: 8px 0; line-height: 1.45; }
+  .how b { font-weight: 600; }
+  .why { color: var(--ink-2); }
+  .refs { font-size: 12.5px; color: var(--ink-2); max-width: 46em; }
+</style>
+</head>
+<body>
+<main>
+<h1>How this works</h1>
+<section class="step">
+  <p>A quiz of eight questions, built around you. Each part below has a reason, given in grey.</p>
+  <ul class="how">
+    <li><b>Two places to act.</b> The board shows things and collects your clicks: bets, choices, sliders.
+      <span data-place data-chat="The chat by each step">The terminal</span> is where you answer in words and ask
+      anything, any time. Each step says where to act.
+      <span class="why">Asking never counts as answering.</span></li>
+    <li><b>You bet before you are told.</b> Each idea opens with a prediction, before anything is revealed.
+      <span class="why">Trying first, even wrongly, makes the answer that follows stick better than reading it
+      straight away (the pretesting effect*). Being wrong is the point, not a cost.</span></li>
+    <li><b>You say how sure you are</b>: guessing, fairly sure or sure, on the board and in <span data-place data-chat="the chat">the terminal</span>.
+      <span class="why">An error made with confidence is the most useful thing you can give: it is corrected more
+      readily when you see the answer (hypercorrection*), but if it is not corrected it comes back a week later more
+      often than a guess does (Butler, Fazio &amp; Marsh 2011). So your confident errors get chased first, and at the
+      end you see how often "sure" was right.</span></li>
+    <li><b>You play, you don't watch.</b> Sliders and toggles change live models and real data.
+      <span class="why">Watching a good animation gives the feeling of understanding without the substance (the
+      illusion of explanatory depth*), so watching is never taken as evidence.</span></li>
+    <li><b>Hints unlock on a clock</b>, at 90 and 180 seconds, and a first miss on a challenge earns a nudge, not
+      the answer. <span class="why">Struggling with a problem before being taught helps you learn it (productive failure: Sinha
+      &amp; Kapur 2021). The clock is there so that being stuck never turns into walking away.</span></li>
+    <li><b>"Show me" ends each board</b>: a problem from your own field.
+      <span class="why">A right answer straight after a demonstration is a poor guide to what you will keep (Soderstrom
+      &amp; Bjork 2015). An idea counts as yours only once you get it right again later, in a new form.</span></li>
+    <li><b>You recall before you are reminded.</b> From the third question, each board opens with an idea from an
+      earlier one, written from memory; coming back after days, you are asked from memory before anything is on
+      screen; and at the end, the warm-up comes back. <span class="why">Pulling an idea back from memory makes it stick
+      far better than reading it again, and more so when the tries are spread out (Dunlosky et al. 2013*).</span></li>
+    <li><b>Every board is labelled</b> in the header: <i>Source</i> (real data, cited), <i>Toy model</i> (invented
+      parameters), <i>Schematic</i>, or <i>Prompt</i> (no data).</li>
+  </ul>
+  <p class="refs">* From memory, not re-checked: pretesting (Richland, Kornell &amp; Kao 2009), hypercorrection
+    (Butterfield &amp; Metcalfe 2001), the illusion of explanatory depth (Rozenblit &amp; Keil 2002), Dunlosky et al.
+    (2013). Checked: Butler, Fazio &amp; Marsh 2011, doi:10.3758/s13423-011-0173-y; Sinha &amp; Kapur 2021,
+    doi:10.3102/00346543211019105; Soderstrom &amp; Bjork 2015, doi:10.1177/1745691615569000.</p>
+  <p>That's all for this board. The warm-up, question 1, appears next: a few statements to judge true or false,
+    before anything is taught.</p>
+</section>
+</main>
+</body>
+</html>

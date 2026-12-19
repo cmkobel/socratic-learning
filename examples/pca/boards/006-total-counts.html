@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q6: what does PC1 follow in a section?</title>
+<meta name="kind" content="toy">
+<meta name="source" content="Toy section of 30 × 20 = 600 bins and 12 genes, all parameters invented, seed board.rng(6). Tumour share of a bin: 1 / (1 + exp((e − 1) / 0.08)), e = the bin's distance from (12, 10) in an ellipse of radii 8 and 6 bins. Expected count at full capture: T1–T4 4 + 8 × tumour share (12 in tumour, 4 in stroma), S1–S4 12 − 8 × tumour share, H1–H4 8, 10, 12, 14 in both. Capture = U^(−φ) × exp(0.12 z), φ = 1 at the bottom edge falling to 0 five bins in, and along a tear from (10, 0) to (20, 20) falling to 0 at 2.5 bins; U = 1 to 10 (default 5). Counts are Poisson, drawn by inverse CDF from fixed uniforms so the slider moves them smoothly. PCA: centred, sample covariance, Jacobi eigenvectors; PC1's sign set so its loadings sum to a positive number. Divided by total = count / bin total × 10,000; log = log(1 + that). Measured in node at 5×: raw r(PC1, total) 0.97, r(PC1, tumour share) −0.18, 12 of 12 loadings positive, 49.1% of the variance; PC2 r with tumour share 0.86 (23.2%); divided by total 0.03 and 0.91; then log 0.37 and 0.64, r(PC1, genes detected) 0.62; raw scaled r(PC1, total) 1.00. At 1× raw: 0.11 and −0.94. Sources: Jolliffe &amp; Cadima 2016, Phil. Trans. R. Soc. A 374:20150202, doi:10.1098/rsta.2015.0202; Hicks et al. 2018, Biostatistics 19:562–578, doi:10.1093/biostatistics/kxx053; OSCA (bioconductor.org/books/release/OSCA.basic). The sources describe cells in scRNA-seq; that bins behave the same way is this toy's own measurement, not verified for Xenium.">
+<style>
+  ul.ctx { margin: 0 0 10px; padding-left: 20px; max-width: 46em; }
+  ul.ctx li { margin: 3px 0; }
+  .fig svg { display: block; width: 100%; height: auto; }
+  .fig text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); }
+  .fig text.lab { font-weight: 600; fill: var(--ink); }
+  .fig text.q { font: 600 40px system-ui, sans-serif; fill: var(--ink); }
+  #fig-setup { margin: 4px 0 10px; max-width: 720px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin: 6px 0 8px; }
+  .controls label { font-size: 14px; color: var(--ink-2); }
+  .controls input[type=range] { width: 240px; vertical-align: middle; }
+  .controls fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; }
+  .row .map { flex: 1 1 230px; min-width: 220px; max-width: 340px; margin: 4px 0; }
+  #fig-load { flex: 1 1 380px; min-width: 280px; max-width: 520px; margin: 4px 0; }
+  .readout { font-variant-numeric: tabular-nums; margin: 6px 0; max-width: 46em; min-height: 2lh; }
+  details.twin + p.muted { margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Q6: what does PC1 follow in a section?</h1>
+
+<section class="step" id="s-recall">
+  <div class="recall" data-id="r6-scaling">
+    <p><b>Without looking back:</b> Seurat scales each gene before PCA and scran does not. On the same bins, why can
+       their PC1s point different ways?</p>
+    <div class="answer">
+      <ol class="units">
+        <li>Unscaled PCA (scran) maximises variance in each gene's own units.</li>
+        <li>So a gene with a larger spread in absolute terms takes more of PC1's weight.</li>
+        <li>Scaled to variance 1 (Seurat), every gene counts equally, so PC1 follows how the genes vary together.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="step" id="s-predict">
+  <h2>A section that captures unevenly</h2>
+  <ul class="ctx">
+    <li>A toy section of 600 bins (30 × 20): a tumour region in stroma, 12 genes. T1–T4 run three times higher in
+        tumour (12 transcripts per bin against 4), S1–S4 three times higher in stroma, and H1–H4 are the same in both
+        (8 to 14).</li>
+    <li><b>Capture</b> is the share of a bin's transcripts the run detects. It is 1 over most of the section and
+        falls to 1/5 at the section's bottom edge and along a tear across it. A bin's expected count is capture ×
+        its rate; the counts scatter randomly around that. A bin's <b>total count</b> is its counts added over all
+        12 genes: here from 12 to 162.</li>
+    <li>PCA on the <b>raw counts</b>: each gene centred, no scaling, and no division by each bin's total. A
+        <b>loading</b> is PC1's weight on one gene.</li>
+  </ul>
+  <figure class="fig" id="fig-setup">
+    <svg id="setup" viewBox="0 0 720 230" role="img" aria-label="Three maps of the toy section. Left: tumour region in the middle-left, stroma around it. Middle: capture, low along the bottom edge and along a diagonal tear. Right: PC1 of the raw counts, an empty grid with a question mark."></svg>
+    <figcaption>Left: where the tumour is. Middle: capture, dark = 1, pale = 1/5. Right: each bin's PC1 score on raw
+      counts, the unknown.</figcaption>
+  </figure>
+  <p><b>On these raw counts, what does PC1 follow?</b> Choose below.</p>
+  <div class="predict" data-id="q6-total">
+    <button data-value="type">The two cell types: tumour bins at one end, stroma bins at the other</button>
+    <button data-value="total" data-correct>Each bin's total count: the edge and the tear at one end of PC1</button>
+    <button data-value="position">Position from left to right across the section, whatever the cells</button>
+    <button data-value="noise">Nothing in particular: with 12 genes and random counts, mostly noise</button>
+  </div>
+</section>
+
+<section class="step" id="s-observe">
+  <h2>Turn the capture up and down</h2>
+  <p><b>On the board:</b> drag the slider from 1× (even capture) to 10×, and watch the PC1 map. Then try the three
+     ways of treating the counts, and tick <i>scale each gene</i>.</p>
+  <div class="controls">
+    <label>capture falls up to <b id="vU" style="min-width: 4.2ch">5</b>-fold <input type="range" id="U" min="1" max="10" step="0.5" value="5" aria-label="how unevenly bins capture, 1 to 10-fold"></label>
+    <fieldset id="mode" aria-label="how the counts are treated">
+      <label><input type="radio" name="mode" value="raw" checked> raw counts</label>
+      <label><input type="radio" name="mode" value="norm"> divided by bin total</label>
+      <label><input type="radio" name="mode" value="log"> divided by total, then log(1 + x)</label>
+    </fieldset>
+    <label><input type="checkbox" id="S"> scale each gene to variance 1</label>
+  </div>
+  <div class="row">
+    <figure class="map">
+      <div class="legend"><span data-key="--seq-lo square">stroma</span> <span data-key="--seq-hi square">tumour</span></div>
+      <canvas id="map-tum" class="plot" role="img" aria-label="The section, each bin coloured by its tumour share"></canvas>
+      <figcaption>Tumour share of each bin (fixed).</figcaption>
+    </figure>
+    <figure class="map">
+      <div class="legend"><span data-key="--seq-lo square">low total</span> <span data-key="--seq-hi square">high</span></div>
+      <canvas id="map-tot" class="plot" role="img" aria-label="The section, each bin coloured by its total count"></canvas>
+      <figcaption>Total count of each bin (moves with the slider).</figcaption>
+    </figure>
+    <figure class="map">
+      <div class="legend"><span data-key="--seq-lo square">low PC1 score</span> <span data-key="--seq-hi square">high</span></div>
+      <canvas id="map-pc1" class="plot" role="img" aria-label="The section, each bin coloured by its PC1 score"></canvas>
+      <figcaption>PC1 score of each bin. Hover any map for a bin's values.</figcaption>
+    </figure>
+  </div>
+  <p class="readout" id="r-pc1"></p>
+  <p class="readout" id="r-pc2"></p>
+  <figure id="fig-load">
+    <canvas id="plot-load" class="plot" role="img" aria-label="PC1's loading on each of the 12 genes, as bars above or below zero"></canvas>
+    <figcaption>PC1's loading on each gene. All one sign means PC1 raises or lowers every gene together.</figcaption>
+  </figure>
+  <p class="muted">r runs from −1 to 1: how closely one rises or falls with the other. PC1's sign is arbitrary
+     (here set so its loadings sum to a positive number), so read the size of r. <b>Genes detected</b>: how many of
+     the 12 genes have a count above 0 in a bin.</p>
+  <details class="twin"><summary>Table view: PC1 at five settings (optional)</summary><table id="table-pc1"></table></details>
+  <p class="muted">A toy: 600 bins and 12 genes, all numbers invented (provenance above).</p>
+  <p><button class="primary" data-next>Next: show me</button></p>
+</section>
+
+<section class="step" id="s-showme">
+  <h2>Show me</h2>
+  <p>Your Xenium section, binned, with a 300-gene panel. A first PCA on the raw bin counts (centred, no division by
+     each bin's total). The map of PC1 scores lights up the section's outer edge and a tear across the middle, and
+     PC1's loading is positive on every one of the 300 genes.</p>
+  <p><b>What do you do before you read PC1 as biology?</b> Choose on the board.</p>
+  <div class="showme" data-id="q6-xenium">
+    <button data-correct>Colour the bins by total transcript count, and normalise each bin by its total</button>
+    <button data-nudge="Scaling divides each gene, a column of the table, by its own spread. Low capture lowers every gene in the same bins, a row. On the board, raw counts at 5×: tick scaling, and see what r with total count does.">Scale each gene to variance 1 and rerun: the edge and tear then drop out</button>
+    <button data-nudge="A population of edge cells would raise its own marker genes and lower others. What raises or lowers all 300 genes together in the same bins? Compare the total count map and the PC1 map on the board.">Report PC1 as an edge cell population: the largest variance is the biology</button>
+    <button data-nudge="Uncorrelated scores is a fact about PC1 against PC2, not about what made them. The bins' totals are still in every gene's counts. On the board, raw at 5×: what does PC2 correlate with, and is total count gone?">Drop PC1 and read PC2, which is uncorrelated with PC1 and so free of it</button>
+    <div class="answer"><p><b>Check the totals first, and normalise per bin.</b> On raw counts, a PC1 with every
+      loading one sign raises or lowers all genes together: what Jolliffe &amp; Cadima (2016) call "overall size"
+      (fossil teeth, 78.8% of the variance). In a section the size is the bin's total count. On the board at 5×, PC1
+      had r 0.97 with total count and −0.18 with tumour share; divided by the total, 0.03 and 0.91. Scaling each gene
+      left r with total at 1.00: it acts on genes, the capture acts on bins. Library-size factors vary up to 10-fold
+      in a real dataset (Zeisel, in OSCA). The sources show this for cells in scRNA-seq; the toy shows a bin behaves
+      the same way (not verified for Xenium).</p></div>
+  </div>
+  <p><button class="primary" data-next>Next: explain it</button></p>
+</section>
+
+<section class="step" data-where="terminal">
+  <h2>Explain it</h2>
+  <p>On the board, divided by the total and then logged, PC1 still had r 0.37 with total count at 5× (0.64 at 10×).
+     <b>Why might logging bring the bin's total back into PC1, and what would you check in your Xenium bins?</b></p>
+  <details class="hint" data-unlock="90"><summary>Hint 1</summary>
+    <p>On the board, choose <i>divided by total, then log</i> at 10×, and hover a pale bin at the bottom edge: how
+       many of its 12 genes are 0? A 0 stays 0 after log(1 + x), while one transcript in a bin of 12 becomes
+       log(1 + 833) = 6.7. Compare the readout's r with genes detected.</p></details>
+  <details class="hint" data-unlock="180"><summary>Hint 2</summary>
+    <p>Hicks et al. (2018) found that the detection rate (the share of genes detected in a cell) correlates with the
+       top PCs in all 15 scRNA-seq studies they examined, partly because logging data scaled to a constant sum gives
+       each cell a mean that depends on its detection rate; removing each cell's mean helps only "some". In the toy,
+       a bin behaves the same way (after logging at 5×, r(PC1, genes detected) 0.62); for Xenium bins that is not verified. So
+       colour the bins by total count and by genes detected, and check them against the top PCs.</p></details>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// ---- model (shared by node and the board) ----
+function makeModel(rng) {
+  const COLS = 30, ROWS = 20, N = COLS * ROWS, G = 12, R = rng(6);
+  const GENES = ['T1','T2','T3','T4','S1','S2','S3','S4','H1','H2','H3','H4'];
+  const bins = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const x = c + 0.5, y = r + 0.5;
+    const e = Math.hypot((x - 12) / 8, (y - 10) / 6);
+    const tum = 1 / (1 + Math.exp((e - 1) / 0.08));
+    const dEdge = ROWS - y;                                   // distance from the bottom edge
+    const fEdge = Math.max(0, 1 - (dEdge - 0.5) / 5);
+    // the tear: the line from (10, 0) to (20, 20)
+    const dTear = Math.abs(2 * (x - 10) - (y - 0)) / Math.sqrt(5);
+    const fTear = Math.max(0, 1 - dTear / 2.5);
+    const phi = Math.max(fEdge, fTear), noise = R.gauss();
+    bins.push({c, r, tum, phi, noise, u: Array.from({length: G}, () => R.uniform())});
+  }
+  const rate = (g, tum) => g < 4 ? 4 + 8 * tum : g < 8 ? 12 - 8 * tum : [8, 10, 12, 14][g - 8];
+  function pois(u, lam) { let k = 0, p = Math.exp(-lam), s = p; while (u > s && k < 400) { k++; p *= lam / k; s += p; } return k; }
+  function counts(U) {
+    return bins.map(b => { const cap = Math.pow(U, -b.phi) * Math.exp(0.12 * b.noise);
+      return b.u.map((u, g) => pois(u, cap * rate(g, b.tum))); });
+  }
+  function transform(X, mode, scaled) {
+    let Y = X.map(row => { const t = row.reduce((s, v) => s + v, 0) || 1;
+      return mode === 'raw' ? row.slice() : row.map(v => mode === 'norm' ? v / t * 1e4 : Math.log1p(v / t * 1e4)); });
+    const m = Array(G).fill(0); Y.forEach(r => r.forEach((v, g) => m[g] += v / N));
+    Y = Y.map(r => r.map((v, g) => v - m[g]));
+    if (scaled) { const sd = Array(G).fill(0); Y.forEach(r => r.forEach((v, g) => sd[g] += v * v / (N - 1)));
+      Y = Y.map(r => r.map((v, g) => v / Math.sqrt(sd[g] || 1))); }
+    return Y;
+  }
+  function jacobi(A) {   // symmetric eigen-decomposition: {vals, vecs (columns)}
+    const n = A.length, a = A.map(r => r.slice()), v = A.map((r, i) => r.map((_, j) => +(i === j)));
+    for (let sweep = 0; sweep < 60; sweep++) {
+      let off = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += a[i][j] ** 2;
+      if (off < 1e-14) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        if (Math.abs(a[p][q]) < 1e-15) continue;
+        const th = 0.5 * Math.atan2(2 * a[p][q], a[q][q] - a[p][p]), c = Math.cos(th), s = Math.sin(th);
+        for (let k = 0; k < n; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - s * y; a[k][q] = s * x + c * y; }
+        for (let k = 0; k < n; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+        for (let k = 0; k < n; k++) { const x = v[k][p], y = v[k][q]; v[k][p] = c * x - s * y; v[k][q] = s * x + c * y; }
+      }
+    }
+    return {vals: a.map((r, i) => r[i]), vecs: v};
+  }
+  const corr = (a, b) => { const n = a.length, ma = a.reduce((s, x) => s + x, 0) / n, mb = b.reduce((s, x) => s + x, 0) / n;
+    let sab = 0, saa = 0, sbb = 0; for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+    return sab / Math.sqrt(saa * sbb); };
+  const tumv = bins.map(b => b.tum);
+  function run(U, mode, scaled) {
+    const X = counts(U), tot = X.map(r => r.reduce((s, v) => s + v, 0)), Y = transform(X, mode, scaled);
+    const C = Array.from({length: G}, () => Array(G).fill(0));
+    Y.forEach(r => { for (let i = 0; i < G; i++) for (let j = i; j < G; j++) C[i][j] += r[i] * r[j] / (N - 1); });
+    for (let i = 0; i < G; i++) for (let j = 0; j < i; j++) C[i][j] = C[j][i];
+    const {vals, vecs} = jacobi(C), order = vals.map((v, i) => i).sort((a, b) => vals[b] - vals[a]);
+    const tr = vals.reduce((s, v) => s + v, 0);
+    const pc = k => { let l = vecs.map(r => r[order[k]]); if (l.reduce((s, x) => s + x, 0) < 0) l = l.map(x => -x); return l; };
+    const l1 = pc(0), l2 = pc(1);
+    const s1 = Y.map(r => r.reduce((s, v, g) => s + v * l1[g], 0)), s2 = Y.map(r => r.reduce((s, v, g) => s + v * l2[g], 0));
+    return {X, tot, l1, l2, s1, s2, ve1: vals[order[0]] / tr, ve2: vals[order[1]] / tr,
+            rTot: corr(s1, tot), rTum: corr(s1, tumv), rTot2: corr(s2, tot), rTum2: corr(s2, tumv),
+            rX: corr(s1, bins.map(b => b.c))};
+  }
+  return {COLS, ROWS, N, G, GENES, bins, rate, run, corr};
+}
+const M = makeModel(board.rng), {COLS, ROWS, N, G, GENES, bins} = M;
+const hex = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+const ramp = t => { const lo = hex(board.css('--seq-lo')), hi = hex(board.css('--seq-hi'));
+  return `rgb(${lo.map((v, k) => Math.round(v + Math.max(0, Math.min(1, t)) * (hi[k] - v)))})`; };
+const f2 = v => board.num(v, 2), pc = v => (100 * v).toFixed(1) + '%';
+const MODES = {raw: 'raw counts', norm: 'divided by bin total', log: 'divided by total, then log(1 + x)'};
+
+// ---- the setup figure (predict step): tumour, capture at 5×, PC1 = ? ----
+(() => {
+  const svg = $('setup'), cs = 7, W = COLS * cs, H = ROWS * cs, y0 = 26, xs = [10, 250, 490];
+  let s = '';
+  const titles = ['tumour (dark) and stroma', 'capture, up to 5-fold lower', 'PC1 score, raw counts'];
+  xs.forEach((x0, k) => {
+    s += `<text class="lab" x="${x0}" y="${y0 - 10}">${titles[k]}</text>`;
+    if (k < 2) bins.forEach(b => {
+      const t = k === 0 ? b.tum : 1 - b.phi;   // capture 5^(−φ), drawn on φ
+      s += `<rect x="${x0 + b.c * cs + 0.5}" y="${y0 + b.r * cs + 0.5}" width="${cs - 1}" height="${cs - 1}" fill="${k === 0 ? 'var(--seq-hi)' : 'var(--seq-hi)'}" fill-opacity="${(0.12 + 0.88 * t).toFixed(2)}"/>`;
+    });
+    s += `<rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="none" stroke="var(--axis)"/>`;
+  });
+  s += `<text x="${xs[1] + W / 2}" y="${y0 + H + 18}" text-anchor="middle">bottom edge: the section's border</text>`
+    + `<text x="${xs[1] + 4}" y="${y0 + H + 36}">the diagonal: a tear</text>`
+    + `<text class="q" x="${xs[2] + W / 2}" y="${y0 + H / 2 + 14}" text-anchor="middle">?</text>`;
+  svg.innerHTML = s;
+})();
+
+// ---- the observe step ----
+let U = 5, mode = 'raw', scaled = false, Q = M.run(U, mode, scaled);
+const MG = {l: 4, r: 4, t: 4, b: 4};
+function map(id, value, tipLine) {
+  return board.plot($(id), {
+    width: 340, height: w => Math.round((w - MG.l - MG.r) * ROWS / COLS + MG.t + MG.b), margin: MG,
+    x: [0, COLS], y: [ROWS, 0], radius: 12,
+    points: () => bins.map(b => ({x: b.c + 0.5, y: b.r + 0.5})),
+    tip: (q, i) => [`bin in column **${bins[i].c + 1}**, row **${bins[i].r + 1}**`,
+      `tumour share **${board.num(bins[i].tum, 2)}**`, `total count **${Q.tot[i]}**`,
+      `genes detected **${Q.X[i].filter(v => v > 0).length}** of 12`, `PC1 score **${f2(Q.s1[i])}**`],
+    draw(c, p) {
+      const v = value(), lo = Math.min(...v), hi = Math.max(...v);
+      bins.forEach((b, i) => {
+        const x0 = p.X(b.c), x1 = p.X(b.c + 1), y0 = p.Y(b.r), y1 = p.Y(b.r + 1);
+        c.fillStyle = ramp((v[i] - lo) / (hi - lo || 1)); c.fillRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
+        if (p.hover === i) { c.strokeStyle = board.css('--ink'); c.lineWidth = 2; c.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2); }
+      });
+    },
+  });
+}
+const maps = [map('map-tum', () => bins.map(b => b.tum)), map('map-tot', () => Q.tot), map('map-pc1', () => Q.s1)];
+const load = board.plot($('plot-load'), {
+  width: 520, height: 230, margin: {l: 48, r: 14, t: 14, b: 40}, x: [0, G], y: [-0.6, 0.6], radius: 18, snap: 'x',
+  points: () => Q.l1.map((l, g) => ({x: g + 0.5, y: l, g})),
+  tip: q => [`gene **${GENES[q.g]}**`, `PC1 loading **${f2(Q.l1[q.g])}**`,
+             {text: q.g < 4 ? 'higher in tumour' : q.g < 8 ? 'higher in stroma' : 'the same in both', sub: true}],
+  draw(c, p) {
+    p.axes({x: {ticks: [], label: 'gene →'}, y: {ticks: [-0.6, -0.3, 0, 0.3, 0.6], label: '↑ loading', fmt: v => board.num(v, 1)}});
+    c.fillStyle = board.css('--s1');
+    Q.l1.forEach((l, g) => { const x0 = p.X(g + 0.18), x1 = p.X(g + 0.82), y0 = p.Y(Math.max(0, l)), y1 = p.Y(Math.min(0, l));
+      c.globalAlpha = p.hover === g ? 1 : 0.85; c.fillRect(x0, y0, x1 - x0, Math.max(1, y1 - y0)); });
+    c.globalAlpha = 1; c.strokeStyle = board.css('--axis'); c.beginPath(); c.moveTo(p.X(0), p.Y(0)); c.lineTo(p.X(G), p.Y(0)); c.stroke();
+    c.fillStyle = board.css('--ink-2'); c.font = '12px system-ui, sans-serif'; c.textAlign = 'center';
+    GENES.forEach((n, g) => c.fillText(n, p.X(g + 0.5), p.Y(-0.6) + 16));
+  },
+});
+board.table($('table-pc1'), ['capture falls', 'raw: r with total', 'r with tumour', 'divided: r with total', 'r with tumour', 'log: r with total', 'r with tumour'],
+  [1, 2, 3, 5, 10].map(u => { const a = M.run(u, 'raw', false), b = M.run(u, 'norm', false), c = M.run(u, 'log', false);
+    return [u + '-fold', f2(a.rTot), f2(a.rTum), f2(b.rTot), f2(b.rTum), f2(c.rTot), f2(c.rTum)]; }));
+
+function update() {
+  Q = M.run(U, mode, scaled);
+  $('vU').textContent = String(U);
+  const pos = Q.l1.filter(l => l > 0).length, det = Q.X.map(r => r.filter(v => v > 0).length);
+  board.text($('r-pc1'), `PC1 (${MODES[mode]}${scaled ? ', scaled' : ''}): r with total count **${f2(Q.rTot)}**, `
+    + `with tumour share **${f2(Q.rTum)}**, with genes detected **${f2(M.corr(Q.s1, det))}**. `
+    + `It explains **${pc(Q.ve1)}** of the variance; **${pos} of 12** loadings are positive.`);
+  board.text($('r-pc2'), `PC2: r with total count **${f2(Q.rTot2)}**, with tumour share **${f2(Q.rTum2)}**; **${pc(Q.ve2)}** of the variance.`);
+  maps.forEach(m => m.render()); load.render();
+}
+$('U').addEventListener('input', () => { U = Number($('U').value); board.tally('capture', {U, mode, scaled}); update(); });
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => {
+  mode = r.value; board.send('treatment', {mode, U, scaled}); update(); }));
+$('S').addEventListener('change', () => { scaled = $('S').checked; board.send('scaling', {on: scaled, U, mode}); update(); });
+$('s-observe').addEventListener('reveal', update);
+update();
+</script>
+</body>
+</html>

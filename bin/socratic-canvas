@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Start, stop or check a canvas server, detached, so it outlives the call that started it.
+
+    socratic-canvas start <session> [--port 8642]   # the live session (boards are tested without a server)
+    socratic-canvas status [--port 8642]
+    socratic-canvas stop [--port 8642]
+
+<session> is a name under $SOCRATIC_HOME (default ~/socratic-sessions) or a path. A server already
+serving that session is kept, unless it runs older code than canvas/server.py holds now (a server from
+before it restarted itself on a change); one serving another session is stopped first, or the viewer
+would show the wrong boards. Inside Claude Code's sandbox a server cannot bind a port: run this outside it.
+`start` also begins socratic-setup in the background, detached, when the board test's browser is missing (a first
+session): one sandbox prompt instead of two, and the ~100 MB download runs while the learner does the warm-up, where
+it once stalled Q2's build (2026-12-19). Its log is $SOCRATIC_HOME/.setup.log; .setup.running exists while it runs.
+Never start it as a harness background task: those stop after two hours (round 2, 2026-10-01).
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+HOME = Path(os.environ.get("SOCRATIC_HOME") or Path.home() / "socratic-sessions")
+
+
+def resolve(session):
+    p = Path(session).expanduser()
+    return (p if ("/" in session or p.is_absolute()) else HOME / session).resolve()
+
+
+SERVER = ROOT / "canvas" / "server.py"
+SETUP = ROOT / "bin" / "socratic-setup"
+SETUP_LOG, SETUP_RUNNING = HOME / ".setup.log", HOME / ".setup.running"
+SETUP_STALE = 30 * 60  # seconds: a marker older than this was left by a download that died
+
+
+def serving(port):
+    """(session path, pid, code hash or None) of the server on the port, ('?', pid, None) for an old server, or None."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/session", timeout=1) as r:
+            d = json.load(r)
+            return d["session"], d["pid"], d.get("code")
+    except urllib.error.HTTPError:
+        return "?", pid_on_port(port), None  # a server from before /session existed
+    except (OSError, ValueError):
+        return None
+
+
+def pid_on_port(port):
+    if shutil.which("lsof"):
+        out = subprocess.run(["lsof", "-tiTCP:%d" % port, "-sTCP:LISTEN"], capture_output=True, text=True).stdout
+        return int(out.split()[0]) if out.split() else None
+    if shutil.which("ss"):
+        out = subprocess.run(["ss", "-ltnpH", f"sport = :{port}"], capture_output=True, text=True).stdout
+        m = re.search(r"pid=(\d+)", out)
+        return int(m.group(1)) if m else None
+    return None
+
+
+def stop(port):
+    s = serving(port)
+    if not s:
+        return print(f"nothing on port {port}")
+    if not s[1]:
+        sys.exit(f"a server is on port {port}, but its pid is unknown: stop it by hand")
+    os.kill(s[1], signal.SIGTERM)
+    for _ in range(40):
+        if not serving(port):
+            return print(f"stopped the server on port {port} ({s[0]})")
+        time.sleep(0.1)
+    sys.exit(f"the server on port {port} did not stop")
+
+
+def start(session, port):
+    path = resolve(session)
+    s = serving(port)
+    if s and s[0] == str(path) and s[2] == hashlib.sha1(SERVER.read_bytes()).hexdigest()[:12]:
+        return print(f"already serving {path} at http://127.0.0.1:{port}")
+    if s:
+        if s[0] == str(path):
+            print("the server runs older code than canvas/server.py: restarting it")
+        stop(port)
+    log = Path(tempfile.gettempdir()) / f"canvas-{port}.log"
+    with open(log, "ab") as out:
+        subprocess.Popen([sys.executable, str(SERVER), str(path), "--port", str(port)],
+                         stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    for _ in range(50):
+        if serving(port):
+            return print(f"serving {path} at http://127.0.0.1:{port} (log: {log})")
+        time.sleep(0.1)
+    sys.exit(f"the server did not come up; see {log}")
+
+
+def browser():
+    """Begin socratic-setup in the background if the board test's browser or Playwright is missing. Never fails."""
+    try:
+        if SETUP_RUNNING.exists() and time.time() - SETUP_RUNNING.stat().st_mtime < SETUP_STALE:
+            return print(f"the board test's browser is still downloading in the background (log: {SETUP_LOG})")
+        r = subprocess.run(["sh", str(SETUP), "--check"], capture_output=True, text=True, timeout=30)
+        if r.returncode == 0:
+            return
+        if r.returncode != 1:  # Python 3 or Node.js to install by hand: say which, and serve anyway
+            missing = [" ".join(l.split()) for l in r.stdout.splitlines() if "install" in l]
+            return print(f"board tests cannot run: {'; '.join(missing) or r.stdout.strip()}")
+        HOME.mkdir(parents=True, exist_ok=True)
+        SETUP_RUNNING.touch()
+        with open(SETUP_LOG, "wb") as out:
+            subprocess.Popen(["sh", "-c", 'sh "$1"; echo "socratic-setup exit $?"; rm -f "$2"', "sh", str(SETUP), str(SETUP_RUNNING)],
+                             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        print(f"downloading the board test's browser in the background, once (~100 MB; log: {SETUP_LOG})")
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"could not check the board test's browser ({e}): run {SETUP} --check")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("cmd", choices=["start", "stop", "status"])
+    ap.add_argument("session", nargs="?")
+    ap.add_argument("--port", type=int, default=8642)
+    a = ap.parse_args()
+    if a.cmd == "start":
+        if not a.session:
+            ap.error("start needs a session")
+        start(a.session, a.port)
+        browser()
+    elif a.cmd == "stop":
+        stop(a.port)
+    else:
+        s = serving(a.port)
+        print(f"port {a.port}: " + (f"serving {s[0]} (pid {s[1]})" if s else "nothing"))
+
+
+if __name__ == "__main__":
+    main()

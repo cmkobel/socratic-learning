@@ -1,0 +1,8 @@
+[
+  {
+    "name": "socratic-chat",
+    "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/canvas/chat.py\" --watch",
+    "description": "The learner's messages from the threads under the socratic canvas boards' steps, and their commitments on the boards; answer a message with the socratic-chat reply tool, in its thread",
+    "when": "on-skill-invoke:socratic:socratic"
+  }
+]

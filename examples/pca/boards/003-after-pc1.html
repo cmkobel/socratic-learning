@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q3: after PC1</title>
+<meta name="kind" content="toy">
+<meta name="source" content="Toy cloud of 300 bins and 3 genes, all invented, drawn with board.rng(7): for each bin three standard normal draws z1, z2, z3; gene A = z1; gene B = c·z1 + √(1−c²)·z2, where c is the coupling on the slider (0 to 0.95); gene C = 0.7·(0.5·z1 + √0.75·z3). Each gene is centred on its mean; PCA is the eigen-decomposition of the 3 × 3 covariance matrix (Jacobi); a loading vector's sign is set so its gene C weight (PC1: its sum) is positive. Measured in node: at c = 0.80, r(A, B) = 0.79 and the variances explained are 78.1%, 14.0%, 8.0%; at c = 0, r(A, B) = −0.02 and 46.8%, 41.5%, 11.6%; at c = 0.95, 84.8%, 13.1%, 2.1%; they sum to 100% at every c, and every pair of score columns has |r| below 1e−15. PC2's loadings (A, B, C): 0.54, −0.79, 0.31 at c = 0.30; 0.03, −0.43, 0.90 at c = 0.80. Facts: orthonormal loadings, uncorrelated scores, variance explained λk/tr(S) (Jolliffe and Cadima 2016, Phil Trans R Soc A 374:20150202, doi:10.1098/rsta.2015.0202); uncorrelated is not independent (Shlens 2014, arXiv:1404.1100).">
+<style>
+  ul.ctx { margin: 0 0 10px; padding-left: 20px; max-width: 46em; }
+  ul.ctx li { margin: 3px 0; }
+  .fig svg { display: block; width: 100%; height: auto; }
+  .fig text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); }
+  .fig text.lab { font-weight: 600; fill: var(--ink); }
+  .fig text.q { font: 600 40px system-ui, sans-serif; fill: var(--ink); }
+  #fig-setup { margin: 4px 0 10px; max-width: 680px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin: 6px 0 8px; }
+  .controls label { font-size: 14px; color: var(--ink-2); }
+  .controls input[type=range] { width: 240px; vertical-align: middle; }
+  .readout { font-variant-numeric: tabular-nums; margin: 6px 0; max-width: 46em; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; }
+  .row figure { flex: 1 1 300px; min-width: 260px; max-width: 400px; margin: 4px 0; }
+  #r-genes, #r-scores { min-height: 2lh; }
+  #r-pc2 { min-height: 3lh; }
+  table.load { border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 6px 0 10px; }
+  table.load th, table.load td { padding: 3px 12px; text-align: right; border-bottom: 1px solid var(--grid); }
+  table.load th:first-child, table.load td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<main>
+<h1>Q3: after PC1</h1>
+
+<section class="step" id="s-recall">
+  <div class="recall" data-id="r3-pc1">
+    <p><b>Without looking back: how does PCA choose PC1 among all the lines through the centre of the cloud?</b></p>
+    <div class="answer">
+      <ol class="units">
+        <li>It first centres the cloud: each gene's mean is subtracted, so the cloud sits around zero.</li>
+        <li>It picks the line along which the bins' projections, their scores, vary the most.</li>
+        <li>That same line leaves the least spread across it, because the spread along it and the spread left over add up to a fixed total.</li>
+      </ol>
+    </div>
+  </div>
+  <p class="muted">Two words this board uses, new here: the <b>correlation r</b> of two quantities across the bins
+     is a number from −1 to 1 that says how closely one rises (or falls) with the other along a straight line; r = 0
+     means no straight-line trend, no tilt. The <b>total variance</b> is the variances of all the genes added up.</p>
+</section>
+
+<section class="step" id="s-predict">
+  <h2>Where PC2 goes, and what the scores do</h2>
+  <ul class="ctx">
+    <li>Now there are <b>3 genes</b>, A, B and C: each bin is a point in 3 dimensions. Genes A and B rise together
+      (their correlation r, from −1 to 1, is 0.79 here); gene C goes along with A only a little.</li>
+    <li>PC1 is found as before: the line through the centre along which the scores vary most. A bin's PC1 score is
+      its loadings-weighted sum: score = w<sub>A</sub>·A + w<sub>B</sub>·B + w<sub>C</sub>·C, its centred counts
+      times PC1's loadings.</li>
+    <li>PC2 must be at right angles to PC1, and in 3 genes there is a whole plane of such directions. PCA takes the one
+      along which the scores vary most. Each bin then has a PC2 score too.</li>
+  </ul>
+  <figure class="fig" id="fig-setup">
+    <svg viewBox="0 0 680 290" role="img" aria-label="Left: the bins in genes A and B form a cloud tilted up to the right, with PC1 drawn along its long axis; gene C points out of the page. Right: empty axes, PC1 score across and PC2 score up, with a question mark where the bins would be.">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="var(--ink-2)"/></marker></defs>
+      <text class="lab" x="20" y="18">the bins, genes A and B (centred)</text>
+      <line x1="30" y1="150" x2="290" y2="150" stroke="var(--axis)"/>
+      <line x1="160" y1="40" x2="160" y2="262" stroke="var(--axis)"/>
+      <text x="290" y="168" text-anchor="end">gene A →</text>
+      <text x="166" y="48">↑ gene B</text>
+      <ellipse cx="160" cy="150" rx="118" ry="34" transform="rotate(-42 160 150)" fill="var(--seq-lo)" fill-opacity="0.55" stroke="var(--axis)"/>
+      <g id="sk-dots" fill="var(--muted)"></g>
+      <line x1="76" y1="226" x2="248" y2="72" stroke="var(--ink-2)" stroke-width="2" marker-end="url(#arr)"/>
+      <text class="lab" x="252" y="70">PC1</text>
+      <text x="20" y="284">gene C: a third axis, out of the page</text>
+      <text class="lab" x="380" y="18">the same bins, by their scores</text>
+      <line x1="380" y1="150" x2="660" y2="150" stroke="var(--axis)"/>
+      <line x1="520" y1="40" x2="520" y2="262" stroke="var(--axis)"/>
+      <text x="660" y="168" text-anchor="end">PC1 score →</text>
+      <text x="526" y="48">↑ PC2 score</text>
+      <text class="q" x="470" y="120" text-anchor="middle">?</text>
+    </svg>
+    <figcaption>Left: 300 toy bins seen in genes A and B, PC1 along the cloud. Right: the same bins placed by their
+      PC1 and PC2 scores, still to be drawn.</figcaption>
+  </figure>
+  <p><b>Plot each bin's PC2 score against its PC1 score. What does the cloud look like?</b> Choose below.</p>
+  <div class="predict" data-id="q3-scores">
+    <button data-value="tilted">Tilted up, like gene B against gene A (r about 0.8)</button>
+    <button data-value="flat" data-correct>No tilt: wide along PC1, narrower along PC2</button>
+    <button data-value="line">A thin diagonal line: PC2 repeats what PC1 says</button>
+    <button data-value="curve">A curve: PC2 is high at both ends of PC1</button>
+  </div>
+</section>
+
+<section class="step" id="s-observe">
+  <h2>Couple the genes and watch the scores</h2>
+  <p><b>On the board:</b> move the slider, which sets how closely gene B follows gene A, from 0 (not at all) to
+     0.95. Watch the left cloud tilt, the right one, and PC2's loadings in the table.</p>
+  <div class="controls">
+    <label>gene B follows gene A: coupling <b id="vC" style="min-width: 3.2ch">0.80</b>
+      <input type="range" id="C" min="0" max="19" step="1" value="16" aria-label="coupling of gene B to gene A, 0 to 0.95"></label>
+  </div>
+  <div class="row">
+    <figure>
+      <canvas id="plot-genes" class="plot" role="img" aria-label="The 300 toy bins, gene B against gene A, centred"></canvas>
+      <figcaption>The bins in genes A and B (centred counts, toy units).</figcaption>
+    </figure>
+    <figure>
+      <canvas id="plot-scores" class="plot" role="img" aria-label="The same 300 bins, PC2 score against PC1 score"></canvas>
+      <figcaption>The same bins by their PC1 and PC2 scores.</figcaption>
+    </figure>
+  </div>
+  <p class="readout" id="r-genes"></p>
+  <p class="readout" id="r-scores"></p>
+  <table class="load" id="t-load"></table>
+  <p class="readout" id="r-pc2"></p>
+  <details class="twin"><summary>Table view: the first 20 bins (optional)</summary><table id="table-bins"></table></details>
+  <p>Why: the loadings are unit length and at right angles to each other, so PCA only turns the centred cloud onto
+     new axes. The new axes are the ones along which the scores are <b>uncorrelated</b>, and the components'
+     variances add up to the total, so their shares (λ<sub>k</sub> over the total) sum to 100% (Jolliffe and Cadima
+     2016). No tilt means no straight-line trend only: a curve can still hide in r = 0. Uncorrelated is not
+     independent (Shlens 2014).</p>
+  <p class="muted">A toy: the genes, the counts and the coupling are invented; the facts are from the sources named.
+     A loading vector's sign is arbitrary: flipping it mirrors the scores.</p>
+  <p><button class="primary" data-next>Next: show me</button></p>
+</section>
+
+<section class="step" id="s-showme">
+  <h2>Show me</h2>
+  <p>A colleague runs PCA on 6,000 Xenium bins of one section, on the log-normalised counts of all panel genes. PC1
+     explains 31% of the total variance and PC2 9%; immune genes carry PC2's largest loadings. They write: "Across
+     these 6,000 bins the PC2 scores correlate with the PC1 scores, r = 0.4, so PC2 partly repeats PC1."
+     (r: the correlation, from −1 to 1; 0 means no straight-line trend.)</p>
+  <p><b>Which reply holds?</b> Choose on the board.</p>
+  <div class="showme" data-id="q3-xenium">
+    <button data-nudge="Go back to the slider: at a coupling of 0.95 the genes correlated at r = 0.95. What was r between the PC1 and PC2 scores there?">Yes: 0.4 squared is 16%, so PC2's own share is below 9%</button>
+    <button data-correct>No: over the bins PCA was run on, that r is 0; recheck the 0.4</button>
+    <button data-nudge="On the board, gene A and gene B correlated strongly, and so did the genes behind PC1. Did that tilt the score plot?">Yes: immune genes correlate with PC1's genes, so scores do too</button>
+    <button data-nudge="Look at the loadings table on the board: PC1 and PC2 at right angles, yet both weigh genes A, B and C. What does 'at right angles' constrain: the genes used, or the direction?">No: PC2 is at right angles, so it cannot use PC1's genes</button>
+    <div class="answer"><p><b>The r = 0.4 cannot be right as stated.</b> Over the bins a PCA was fitted on, the scores
+      of any two components are uncorrelated (Jolliffe and Cadima 2016): on the board r stayed at 0.00 at every
+      coupling. So the 0.4 came from something else: a subset of the bins (one region of the section), scores
+      from another run, or another quantity. And 31% and 9% are already separate shares of one total: nothing is
+      counted twice. Immune genes may also load on PC1; at right angles means the loading vectors, not disjoint
+      gene lists.</p></div>
+  </div>
+  <p><button class="primary" data-next>Next: explain it</button></p>
+</section>
+
+<section class="step" data-where="terminal">
+  <h2>Explain it</h2>
+  <p><b>With 3 or more genes: once PC1 is found, how does PCA choose PC2? And what can you say about the PC1 and
+     PC2 scores of the same bins, and about their variances explained?</b></p>
+  <details class="hint" data-unlock="90"><summary>Hint 1</summary>
+    <p>Move the slider again. Which part of PC2's loadings moved as the coupling changed, and which number in the
+       readouts never left 0.00 or 100%?</p></details>
+  <details class="hint" data-unlock="180"><summary>Hint 2</summary>
+    <p>PC2 is the direction with the most spread left among all directions at right angles to PC1; in 3 genes that
+       is a whole plane, so the data decide (here gene C or the A-against-B contrast). The loadings are unit length
+       and at right angles, so the scores are uncorrelated and the variances explained, λ<sub>k</sub> over the total,
+       add up to 100% (Jolliffe and Cadima 2016, core facts on PCs). r = 0 rules out a straight-line trend, not every
+       relation (Shlens 2014).</p></details>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// ---- the toy model, as simulated in node ----
+const NB = 300, R = board.rng(7), Z = [];
+for (let i = 0; i < NB; i++) Z.push([R.gauss(), R.gauss(), R.gauss()]);
+function data(c) {
+  const X = Z.map(([a, b, d]) => [a, c * a + Math.sqrt(1 - c * c) * b, 0.7 * (0.5 * a + Math.sqrt(0.75) * d)]);
+  const m = [0, 1, 2].map(j => X.reduce((s, r) => s + r[j], 0) / NB);
+  return X.map(r => r.map((v, j) => v - m[j]));
+}
+function cov(X) {
+  const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const r of X) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) S[i][j] += r[i] * r[j] / (NB - 1);
+  return S;
+}
+function eig(S) {  // Jacobi rotations; components sorted by variance, signs fixed
+  const A = S.map(r => r.slice()), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sw = 0; sw < 50; sw++) for (let p = 0; p < 3; p++) for (let q = p + 1; q < 3; q++) {
+    if (Math.abs(A[p][q]) < 1e-15) continue;
+    const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+    const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+    for (let k = 0; k < 3; k++) { const x = A[k][p], y = A[k][q]; A[k][p] = c * x - s * y; A[k][q] = s * x + c * y; }
+    for (let k = 0; k < 3; k++) { const x = A[p][k], y = A[q][k]; A[p][k] = c * x - s * y; A[q][k] = s * x + c * y; }
+    for (let k = 0; k < 3; k++) { const x = V[k][p], y = V[k][q]; V[k][p] = c * x - s * y; V[k][q] = s * x + c * y; }
+  }
+  const idx = [0, 1, 2].sort((i, j) => A[j][j] - A[i][i]);
+  const vec = idx.map((i, k) => { const v = V.map(r => r[i]); const key = k === 0 ? v[0] + v[1] + v[2] : v[2];
+    return key < 0 ? v.map(x => -x) : v; });
+  return {lam: idx.map(i => A[i][i]), vec};
+}
+function corr(x, y) {
+  const mx = x.reduce((a, b) => a + b) / x.length, my = y.reduce((a, b) => a + b) / y.length;
+  let sxy = 0, sx = 0, sy = 0;
+  for (let i = 0; i < x.length; i++) { sxy += (x[i] - mx) * (y[i] - my); sx += (x[i] - mx) ** 2; sy += (y[i] - my) ** 2; }
+  return sxy / Math.sqrt(sx * sy);
+}
+
+// the sketch's dots: the bins at the board's starting coupling, 0.80
+(() => {
+  const X = data(0.8), g = $('sk-dots'), ns = 'http://www.w3.org/2000/svg';
+  for (const [a, b] of X) {
+    const cx = 160 + a * 30, cy = 150 - b * 30;
+    if (cx < 34 || cx > 286 || cy < 44 || cy > 258) continue;
+    const e = document.createElementNS(ns, 'circle');
+    e.setAttribute('cx', cx.toFixed(1)); e.setAttribute('cy', cy.toFixed(1)); e.setAttribute('r', '1.8');
+    g.appendChild(e);
+  }
+})();
+
+// ---- the board ----
+const f2 = v => board.num(Math.abs(v) < 0.005 ? 0 : v, 2);
+const pct = v => `${(100 * v).toFixed(1)}%`;
+let c = 0.8, X = [], S = [], E = null, SC = [];
+function compute() {
+  X = data(c); S = cov(X); E = eig(S);
+  SC = E.vec.map(v => X.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]));
+}
+const DOM = [-4, 4], TK = [-4, -2, 0, 2, 4];
+const genePlot = board.plot($('plot-genes'), {
+  width: 400, height: w => w, margin: {l: 44, r: 12, t: 12, b: 40}, x: DOM, y: DOM, radius: 10,
+  points: () => X.map((r, i) => ({x: r[0], y: r[1], i})),
+  tip: q => [`bin **${q.i + 1}**`, `gene A **${board.num(X[q.i][0], 2)}** · gene B **${board.num(X[q.i][1], 2)}**`,
+             {text: `gene C ${board.num(X[q.i][2], 2)}`, sub: true}],
+  draw(cx, p) {
+    p.axes({x: {ticks: TK, label: 'gene A →', fmt: String}, y: {ticks: TK, label: '↑ gene B', fmt: String}});
+    X.forEach((r, i) => p.mark(r[0], r[1], {token: '--s1', r: 2.6, lift: p.hover === i}));
+  },
+});
+const scorePlot = board.plot($('plot-scores'), {
+  width: 400, height: w => w, margin: {l: 44, r: 12, t: 12, b: 40}, x: DOM, y: DOM, radius: 10,
+  points: () => SC[0].map((v, i) => ({x: v, y: SC[1][i], i})),
+  tip: q => [`bin **${q.i + 1}**`, `PC1 score **${board.num(SC[0][q.i], 2)}** · PC2 score **${board.num(SC[1][q.i], 2)}**`],
+  draw(cx, p) {
+    p.axes({x: {ticks: TK, label: 'PC1 score →', fmt: String}, y: {ticks: TK, label: '↑ PC2 score', fmt: String}});
+    SC[0].forEach((v, i) => p.mark(v, SC[1][i], {token: '--s2', r: 2.6, lift: p.hover === i}));
+  },
+});
+
+function update() {
+  compute();
+  const tot = S[0][0] + S[1][1] + S[2][2], share = E.lam.map(l => l / tot);
+  const rAB = corr(X.map(r => r[0]), X.map(r => r[1]));
+  const r12 = corr(SC[0], SC[1]), r13 = corr(SC[0], SC[2]), r23 = corr(SC[1], SC[2]);
+  $('vC').textContent = c.toFixed(2);
+  board.text($('r-genes'), `Genes A and B across the 300 bins: r = **${f2(rAB)}**. Total variance (genes A + B + C): **${board.num(tot, 2)}**.`);
+  board.text($('r-scores'), `Scores: r(PC1, PC2) = **${f2(r12)}**, r(PC1, PC3) = **${f2(r13)}**, r(PC2, PC3) = **${f2(r23)}**. `
+    + `Variance explained: PC1 **${pct(share[0])}** + PC2 **${pct(share[1])}** + PC3 **${pct(share[2])}** = **${pct(share[0] + share[1] + share[2])}**.`);
+  board.table($('t-load'), ['loadings', 'gene A', 'gene B', 'gene C', 'variance explained'],
+    E.vec.map((v, k) => [`PC${k + 1}`, ...v.map(x => board.num(x, 2)), pct(share[k])]));
+  const v2 = E.vec[1], big = v2.map(Math.abs).indexOf(Math.max(...v2.map(Math.abs)));
+  board.text($('r-pc2'), big === 2
+    ? `PC2 now leans on **gene C** (loading **${board.num(v2[2], 2)}**): among the directions at right angles to PC1, the one with the most spread left is mostly gene C.`
+    : `PC2 now weighs **gene A against gene B** (loadings **${board.num(v2[0], 2)}** and **${board.num(v2[1], 2)}**): among the directions at right angles to PC1, the one with the most spread left sets A against B.`);
+  board.table($('table-bins'), ['bin', 'gene A', 'gene B', 'gene C', 'PC1 score', 'PC2 score', 'PC3 score'],
+    X.slice(0, 20).map((r, i) => [i + 1, ...r.map(x => board.num(x, 2)), ...SC.map(s => board.num(s[i], 2))]));
+  genePlot.render(); scorePlot.render();
+}
+$('C').addEventListener('input', () => {
+  c = Number($('C').value) * 0.05;
+  board.tally('coupling', {c: +c.toFixed(2)});
+  update();
+});
+// a reload puts the slider back where the learner left it
+const last = board.past.filter(e => e.type === 'coupling').pop();
+if (last?.data?.last) { $('C').value = String(Math.round(last.data.last.c / 0.05)); c = Number($('C').value) * 0.05; }
+$('s-observe').addEventListener('reveal', update);
+update();
+</script>
+</body>
+</html>

@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q4: what changes the answer?</title>
+<meta name="kind" content="toy">
+<meta name="source" content="Toy cloud of 150 bins and 2 genes, all parameters invented: gene A = 6 + 1.5·z1, gene B = 12 + 2.5·(0.6·z1 + 0.8·z2), with z1, z2 standard normal from board.rng(4) (counts not rounded). PCA: centred, sample covariance (divided by n − 1), the 2 × 2 eigenvectors; scaled = each gene divided by its standard deviation. The slider multiplies gene A by 1 to 1,000. Measured in node: correlation of A and B 0.62; unscaled PC1 at 64.3° from gene A's axis at ×1 (loadings A 0.43, B 0.90; 85.7% of the variance), 5.8° at ×10 (0.995, 0.10; 98.5%), 0.06° at ×1,000 (1.000, 0.001; 100.0%); scaled, 45.0° (0.71, 0.71; 81.2%) at every factor. Sources: Jolliffe &amp; Cadima 2016, Phil. Trans. R. Soc. A 374:20150202, §2c(i), doi:10.1098/rsta.2015.0202; OSCA (bioconductor.org/books/release/OSCA.basic), Seurat PBMC3k tutorial (satijalab.org/seurat), scran R/fixedPCA.R.">
+<style>
+  ul.ctx { margin: 0 0 10px; padding-left: 20px; max-width: 46em; }
+  ul.ctx li { margin: 3px 0; }
+  .fig svg { display: block; width: 100%; height: auto; }
+  .fig text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); }
+  .fig text.lab { font-weight: 600; fill: var(--ink); }
+  .fig text.q { font: 600 40px system-ui, sans-serif; fill: var(--ink); }
+  #fig-setup { margin: 4px 0 10px; max-width: 680px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin: 6px 0 8px; }
+  .controls label { font-size: 14px; color: var(--ink-2); }
+  .controls input[type=range] { width: 240px; vertical-align: middle; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; }
+  #fig-cloud { flex: 0 1 380px; min-width: 260px; margin: 4px 0; }
+  #fig-angle { flex: 1 1 380px; min-width: 280px; margin: 4px 0; }
+  .readout { font-variant-numeric: tabular-nums; margin: 6px 0; max-width: 46em; min-height: 2lh; }
+  details.twin + p.muted { margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Q4: what changes the answer?</h1>
+
+<section class="step" id="s-recall">
+  <div class="recall" data-id="r4-centre">
+    <p><b>Without looking back:</b> a bin sits at the very centre of the PC1-against-PC2 plot. What does that say
+       about its counts?</p>
+    <div class="answer">
+      <ol class="units">
+        <li>Its scores on PC1 and on PC2 (its positions along those two axes) are both about zero.</li>
+        <li>Scores are measured from the centred cloud, so a score of zero means the bin sits at the gene means
+            along that axis.</li>
+        <li>So its counts are near average for the genes that PC1 and PC2 weigh, or its deviations from the means
+            cancel out in the weighted sum.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="step" id="s-predict">
+  <h2>One gene in other units</h2>
+  <ul class="ctx">
+    <li>Two genes, A and B, in 150 bins; the counts are centred (each gene's mean subtracted). In the left panel
+        below, PC1 points 64° from gene A's axis, closer to gene B.</li>
+    <li>PC1 has a <b>loading</b> on each gene, a weight <i>a</i> on A and <i>b</i> on B, with
+        <i>a</i>² + <i>b</i>² = 1. A bin's score is <i>a</i>·A + <i>b</i>·B, and PCA picks the weights that give
+        the scores the largest variance: <i>a</i>²·var(A) + <i>b</i>²·var(B) + 2<i>ab</i>·cov(A, B), where
+        cov(A, B) is the average product of the two genes' distances from their means.</li>
+    <li>Now multiply every value of gene A by 1,000: another unit, or a gene with the same pattern across the bins
+        at 1,000 times the abundance. Nothing else is changed: <b>no scaling</b>.</li>
+    <li><b>Scaling</b> (standardising) means dividing each gene by its <b>standard deviation</b> (the square root
+        of its variance), so that every gene has variance 1. Seurat's <code>ScaleData</code> does it. PCA on scaled
+        genes is called <b>correlation PCA</b>; on unscaled ones, <b>covariance PCA</b>. You will need these on
+        the next step.</li>
+  </ul>
+  <figure class="fig" id="fig-setup">
+    <svg id="setup" viewBox="0 0 680 310" role="img" aria-label="Left: the toy cloud of 150 bins, gene A across, gene B up, both centred, with PC1 drawn at 64 degrees from gene A's axis. Right: the same axes with gene A multiplied by 1,000 and no scaling; where PC1 points is a question mark."></svg>
+    <figcaption>Left: the toy cloud as measured, with PC1. Right: gene A × 1,000, no scaling. Both panels use the
+      same scale on both axes.</figcaption>
+  </figure>
+  <p><b>Gene A × 1,000, no scaling: where does PC1 point now?</b> Choose below.</p>
+  <div class="predict" data-id="q4-units">
+    <button data-value="same">Where it was, 64° from A: units do not change the cloud's shape</button>
+    <button data-value="alongA" data-correct>It swings round to lie along gene A's axis</button>
+    <button data-value="alongB">It swings round to lie along gene B's axis</button>
+    <button data-value="45">It turns to 45°, halfway between the two genes</button>
+  </div>
+</section>
+
+<section class="step" id="s-observe">
+  <h2>Turn the units, then scale</h2>
+  <p><b>On the board:</b> drag the slider to multiply gene A by 1 to 1,000, and watch PC1. Then tick
+     <i>scale each gene to variance 1</i> and drag again.</p>
+  <div class="controls">
+    <label>gene A × <b id="vF" style="min-width: 5ch">1</b> <input type="range" id="F" min="0" max="300" step="1" value="0" aria-label="factor on gene A, 1 to 1,000, log scale"></label>
+    <label><input type="checkbox" id="S"> scale each gene to variance 1 (correlation PCA)</label>
+  </div>
+  <div class="row">
+    <figure id="fig-cloud">
+      <div class="legend"><span data-key="--s1 dot">bins</span> <span data-key="--ink">PC1</span> <span data-key="--muted dash">PC2</span></div>
+      <canvas id="plot-cloud" class="plot" role="img" aria-label="The toy cloud as PCA sees it, both axes on the same scale, with PC1 and PC2 drawn through the centre"></canvas>
+      <figcaption>The cloud as PCA sees it: centred, both axes on the same scale. Hover a bin for its values.</figcaption>
+    </figure>
+    <figure id="fig-angle">
+      <div class="legend"><span data-key="--s1">PC1's angle, unscaled</span> <span data-key="--s2 dash">scaled to variance 1</span></div>
+      <canvas id="plot-angle" class="plot" role="img" aria-label="PC1's angle from gene A's axis against the factor on gene A, 1 to 1,000 on a log scale, unscaled and scaled; the ringed marker is the current setting"></canvas>
+      <figcaption>PC1's angle from gene A's axis (0° = along A, 90° = along B) against the factor on gene A. Ring:
+        the current setting.</figcaption>
+    </figure>
+  </div>
+  <p class="readout" id="r-pc1"></p>
+  <p class="readout" id="r-var"></p>
+  <details class="twin"><summary>Table view: PC1 at seven factors (optional)</summary><table id="table-pc1"></table></details>
+  <p class="muted">A toy: two genes and 150 bins, all numbers invented (provenance above).</p>
+  <p><button class="primary" data-next>Next: show me</button></p>
+</section>
+
+<section class="step" id="s-showme">
+  <h2>Show me</h2>
+  <p>A Xenium run, binned: a panel of 300 genes. The counts are <b>log-normalised</b> (each bin's counts divided by
+     its total, times 10,000, then log(1 + x)). Five panel genes are 50 to 100 times more abundant than the rest, and
+     their log-counts vary the most from bin to bin. A marker of a rare cell type is low and varies little in
+     absolute terms. The PCA is <b>unscaled</b> (covariance PCA; no division by each gene's standard deviation), as
+     scran runs it.</p>
+  <p><b>What do you expect of PC1's loadings (its weight on each gene)?</b> Choose on the board.</p>
+  <div class="showme" data-id="q4-xenium">
+    <button data-correct>The five abundant genes carry PC1's largest loadings; the rare marker barely counts</button>
+    <button data-nudge="PC2 takes the most spread left at right angles to PC1. But PC1 chooses first: which genes give the scores the most variance to start with? On the board, unscaled, A at ×10.">The five abundant genes end up on PC2, since PC2 takes what PC1 leaves at right angles</button>
+    <button data-nudge="Uncorrelated scores is a fact about PC1's scores against PC2's, whatever the units. It says nothing about which gene gets the weight. On the board, untick scaling and move the slider.">Nothing shifts: PC1 and PC2 scores stay uncorrelated, so every gene keeps an equal say</button>
+    <button data-nudge="PCA maximises the scores' variance; it never looks at cell types. How much does the marker vary in absolute terms, next to the five abundant genes?">PC1 lines up with the rare marker, because it is what best separates the cell types</button>
+    <div class="answer"><p><b>The abundant genes dominate PC1.</b> Unscaled, a gene's weight in the variance grows with
+      its own variance, so the genes that vary most in absolute terms take PC1, as gene A did at ×10 on the board.
+      Covariance PCs change with the units; correlation PCs (scaled genes) do not, and they differ (Jolliffe &amp;
+      Cadima 2016, §2c(i)). That is why Seurat's <code>ScaleData</code> gives each gene variance 1, "so that
+      highly-expressed genes do not dominate", while scran keeps them unscaled on log-counts (OSCA; Seurat
+      PBMC3k). Scaled, the rare marker's spread counts as much as any gene's.</p></div>
+  </div>
+  <p><button class="primary" data-next>Next: explain it</button></p>
+</section>
+
+<section class="step" data-where="terminal">
+  <h2>Explain it</h2>
+  <p><b>When would you not want to scale each gene to variance 1 before PCA, and why? Name one case in your
+     Xenium bins.</b></p>
+  <details class="hint" data-unlock="90"><summary>Hint 1</summary>
+    <p>On the board, scaling put gene A and gene B on an equal footing at every factor. Think of a gene whose counts
+       barely vary, and only by chance: what does dividing it by its own small standard deviation give it?</p></details>
+  <details class="hint" data-unlock="180"><summary>Hint 2</summary>
+    <p>Unscaled (covariance) and scaled (correlation) PCA answer different questions: covariance PCs change with the
+       units, correlation PCs do not, they differ, and correlation PCA often needs more components (Jolliffe &amp;
+       Cadima 2016, §2c(i)). scran stays unscaled on log-counts, where all genes share one unit; Seurat scales "so
+       that highly-expressed genes do not dominate" (OSCA; Seurat PBMC3k). Scaling also hands a gene that varies
+       only by noise the same variance as a strong marker (our reasoning, not from these sources).</p></details>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// ---- the toy, as simulated in node ----
+const N = 150, R = board.rng(4), A0 = [], B0 = [];
+for (let i = 0; i < N; i++) { const z1 = R.gauss(), z2 = R.gauss();
+  A0.push(6 + 1.5 * z1); B0.push(12 + 2.5 * (0.6 * z1 + 0.8 * z2)); }
+const mean = v => v.reduce((s, x) => s + x, 0) / v.length;
+const mA = mean(A0), mB = mean(B0);
+const cA = A0.map(x => x - mA), cB = B0.map(x => x - mB);
+const vA0 = cA.reduce((s, x) => s + x * x, 0) / (N - 1), vB0 = cB.reduce((s, x) => s + x * x, 0) / (N - 1);
+const cov0 = cA.reduce((s, x, i) => s + x * cB[i], 0) / (N - 1);
+// PCA of the two centred genes, gene A times f, scaled or not: angle from A's axis, loadings, share of variance
+function pca(f, scaled) {
+  let va = vA0 * f * f, vb = vB0, c = cov0 * f;
+  if (scaled) { c = c / Math.sqrt(va * vb); va = vb = 1; }
+  const th = 0.5 * Math.atan2(2 * c, va - vb), tr = va + vb;
+  const l1 = tr / 2 + Math.sqrt(((va - vb) / 2) ** 2 + c * c);
+  return {th, deg: th * 180 / Math.PI, la: Math.cos(th), lb: Math.sin(th), ve: l1 / tr, va, vb};
+}
+function coords(f, scaled) {
+  const sa = scaled ? Math.sqrt(vA0) * f : 1, sb = scaled ? Math.sqrt(vB0) : 1;
+  return cA.map((x, i) => [x * f / sa, cB[i] / sb]);
+}
+const fmtF = f => f.toLocaleString('en-US', {maximumFractionDigits: 1});
+const fOf = v => Number(Math.pow(10, v / 100).toPrecision(2));
+
+// ---- the setup figure (predict step): the cloud at ×1 with PC1, and the question ----
+(() => {
+  const svg = $('setup'), S = 250, L = 8, p0 = pca(1, false);
+  const panel = (x0, y0, title, xl) => {
+    const X = v => x0 + S / 2 + v / L * S / 2, Y = v => y0 + S / 2 - v / L * S / 2;
+    let s = `<text class="lab" x="${x0}" y="${y0 - 10}">${title}</text>`
+      + `<rect x="${x0}" y="${y0}" width="${S}" height="${S}" fill="none" stroke="var(--grid)"/>`
+      + `<line x1="${x0}" y1="${Y(0)}" x2="${x0 + S}" y2="${Y(0)}" stroke="var(--axis)"/>`
+      + `<line x1="${X(0)}" y1="${y0}" x2="${X(0)}" y2="${y0 + S}" stroke="var(--axis)"/>`
+      + `<text x="${x0 + S}" y="${y0 + S + 16}" text-anchor="end">${xl} →</text>`
+      + `<text x="${x0 + 4}" y="${y0 + 14}">↑ gene B</text>`;
+    return {s, X, Y};
+  };
+  const l = panel(40, 30, 'as measured', 'gene A');
+  let s = l.s;
+  for (let i = 0; i < N; i++) s += `<circle cx="${l.X(cA[i]).toFixed(1)}" cy="${l.Y(cB[i]).toFixed(1)}" r="2.6" fill="var(--s1)" stroke="var(--surface)" stroke-width="1"/>`;
+  const k = 7.6;
+  s += `<line x1="${l.X(-k * p0.la)}" y1="${l.Y(-k * p0.lb)}" x2="${l.X(k * p0.la)}" y2="${l.Y(k * p0.lb)}" stroke="var(--ink)" stroke-width="2"/>`
+    + `<text class="lab" x="${l.X(k * p0.la) + 6}" y="${l.Y(k * p0.lb) + 12}">PC1</text>`
+    + `<text x="${l.X(k * p0.la) + 6}" y="${l.Y(k * p0.lb) + 28}">64° from A</text>`;
+  const r = panel(390, 30, 'gene A × 1,000, no scaling', 'gene A × 1,000');
+  s += r.s + `<text class="q" x="${r.X(0) + 34}" y="${r.Y(0) - 26}" text-anchor="middle">?</text>`
+    + `<text x="${r.X(0) + 34}" y="${r.Y(0) + 34}" text-anchor="middle">PC1 = ?</text>`;
+  svg.innerHTML = s;
+})();
+
+// ---- the observe step ----
+let F = 1, scaled = false;
+function nice(L) {   // tick step for a symmetric domain ±L
+  const raw = L / 2, e = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / e;
+  return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e;
+}
+const cloud = board.plot($('plot-cloud'), {
+  width: 380, height: w => w - 12, margin: {l: 52, r: 14, t: 14, b: 40}, x: [-8, 8], y: [-8, 8], radius: 10,
+  points: () => coords(F, scaled).map(([x, y], i) => ({x, y, i})),
+  tip: q => [`bin **${q.i + 1}**`, `gene A **${board.num(q.x, Math.abs(q.x) >= 100 ? 0 : 2)}** · gene B **${board.num(q.y, 2)}**`,
+             {text: scaled ? 'scaled: in standard deviations from the mean' : 'centred counts', sub: true}],
+  draw(c, p) {
+    const pts = coords(F, scaled), L = p.x[1], st = nice(L), ticks = [];
+    for (let t = -Math.floor(L / st) * st; t <= L + 1e-9; t += st) ticks.push(t);
+    const fmt = v => Math.abs(st) >= 1 ? Math.round(v).toLocaleString('en-US').replace('-', '−') : board.num(v, 1);
+    p.axes({x: {ticks, label: scaled ? 'gene A, scaled →' : (F === 1 ? 'gene A →' : `gene A × ${fmtF(F)} →`), fmt},
+            y: {ticks, label: scaled ? '↑ gene B, scaled' : '↑ gene B', fmt}});
+    pts.forEach(([x, y], i) => p.mark(x, y, {token: '--s1', r: 3, lift: p.hover === i}));
+    const q = pca(F, scaled), k = L * 1.5;
+    p.line([[-k * q.lb, k * q.la], [k * q.lb, -k * q.la]], {token: '--muted', width: 1.5, dash: [5, 4]});
+    p.line([[-k * q.la, -k * q.lb], [k * q.la, k * q.lb]], {token: '--ink', width: 2});
+  },
+});
+const CURVE = Array.from({length: 61}, (_, i) => Math.pow(10, i / 20));
+const angle = board.plot($('plot-angle'), {
+  width: 480, height: 300, margin: {l: 48, r: 30, t: 14, b: 40}, x: [1, 1000], y: [0, 90], xlog: true,
+  radius: 14, snap: 'x',
+  points: () => CURVE.map(f => ({x: f, y: pca(f, false).deg, f})),
+  tip: q => [`gene A × **${fmtF(Number(q.f.toPrecision(2)))}**`,
+             {text: `unscaled: PC1 at **${pca(q.f, false).deg.toFixed(1)}°**`, key: '--s1'},
+             {text: `scaled: PC1 at **${pca(q.f, true).deg.toFixed(1)}°**`, key: '--s2'}],
+  draw(c, p) {
+    p.axes({x: {ticks: [1, 10, 100, 1000], label: 'factor on gene A (log scale) →', fmt: v => '×' + fmtF(v)},
+            y: {ticks: [0, 30, 45, 60, 90], label: "↑ PC1's angle from gene A", fmt: v => v + '°'}});
+    p.line(CURVE.map(f => [f, pca(f, false).deg]), {token: '--s1', width: 2});
+    p.line(CURVE.map(f => [f, pca(f, true).deg]), {token: '--s2', width: 2, dash: [6, 4]});
+    p.mark(F, pca(F, scaled).deg, {token: scaled ? '--s2' : '--s1', r: 5, lift: true});
+  },
+});
+board.table($('table-pc1'), ['gene A ×', 'unscaled: angle', 'loadings A, B', '% explained', 'scaled: angle', 'loadings A, B', '% explained'],
+  [1, 2, 3, 10, 30, 100, 1000].map(f => { const u = pca(f, false), s = pca(f, true);
+    return [fmtF(f), u.deg.toFixed(2) + '°', `${u.la.toFixed(3)}, ${u.lb.toFixed(3)}`, (100 * u.ve).toFixed(1),
+            s.deg.toFixed(1) + '°', `${s.la.toFixed(2)}, ${s.lb.toFixed(2)}`, (100 * s.ve).toFixed(1)]; }));
+
+function update() {
+  const q = pca(F, scaled), pts = coords(F, scaled);
+  const L = 1.08 * Math.max(...pts.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+  cloud.x = [-L, L]; cloud.y = [-L, L];
+  $('vF').textContent = fmtF(F);
+  const dg = q.deg < 1 ? q.deg.toFixed(2) : q.deg.toFixed(1), d = q.la > 0.99 ? 3 : 2;
+  board.text($('r-pc1'), `PC1 points **${dg}°** from gene A's axis (0° = along A, 90° = along B). `
+    + `Loadings: gene A **${q.la.toFixed(d)}**, gene B **${q.lb.toFixed(d)}**.`);
+  board.text($('r-var'), scaled
+    ? `Scaled: each gene's variance is **1.00**, whatever the factor. PC1 explains **${(100 * q.ve).toFixed(1)}%** of the total.`
+    : `Variance: gene A **${Math.round(q.va * 100) / 100 >= 1000 ? Math.round(q.va).toLocaleString('en-US') : q.va.toFixed(2)}**, `
+      + `gene B **${q.vb.toFixed(2)}**. PC1 explains **${(100 * q.ve).toFixed(1)}%** of the total.`);
+  cloud.render(); angle.render();
+}
+$('F').addEventListener('input', () => { F = fOf(Number($('F').value)); board.tally('factor', {f: F, scaled}); update(); });
+$('S').addEventListener('change', () => { scaled = $('S').checked; board.send('scaling', {on: scaled, f: F}); update(); });
+$('s-observe').addEventListener('reveal', update);
+update();
+</script>
+</body>
+</html>

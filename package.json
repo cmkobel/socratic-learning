@@ -1,0 +1,9 @@
+{
+  "name": "socratic-learning",
+  "private": true,
+  "description": "The headless board test's one dependency (canvas/harness.js). Pinned exactly: its headless Chromium build goes with it.",
+  "license": "MIT",
+  "dependencies": {
+    "playwright": "1.65.2"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "socratic-learning",
+  "description": "The socratic plugin: Socratic learning with a live canvas of interactive boards.",
+  "owner": {
+    "name": "Carl M. Kobel"
+  },
+  "plugins": [
+    {
+      "name": "socratic",
+      "source": "./",
+      "description": "Socratic learning with a live canvas: /socratic TOPIC, then spaced reviews."
+    }
+  ]
+}

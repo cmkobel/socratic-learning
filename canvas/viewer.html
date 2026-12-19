@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Socratic learning</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --hairline: #e1e0d9; --good: #0ca30c; --critical: #d03b3b; --accent: #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --hairline: #2c2c2a; --accent: #3987e5;
+    }
+  }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; background: var(--page); color: var(--ink);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+    border-bottom: 1px solid var(--hairline); background: var(--surface); min-width: 0;
+  }
+  header button {
+    font: inherit; font-size: 16px; line-height: 1; padding: 3px 9px; border-radius: 4px;
+    border: 1px solid var(--hairline); background: transparent; color: var(--ink); cursor: pointer;
+  }
+  header button:disabled { color: var(--muted); cursor: default; }
+  #next { position: relative; }
+  #next.fresh::after {  /* a board the learner has not seen yet waits behind › */
+    content: ""; position: absolute; top: -4px; right: -4px; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 2px var(--surface);
+  }
+  #pos { color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 3.5em; text-align: center; white-space: nowrap; }
+  #pos.progress { color: var(--ink); font-weight: 600; }
+  #kind {
+    flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--ink-2); border: 1px solid var(--hairline); border-radius: 4px; padding: 2px 8px;
+  }
+  #kind b { color: var(--ink); font-weight: 600; }
+  #kind.unlabelled, #kind.unlabelled b { color: var(--critical); border-color: currentColor; }
+  .spacer { flex: 1; }
+  #test { font-weight: 600; white-space: nowrap; color: #fff; background: var(--critical); border-radius: 4px; padding: 2px 9px; }
+  body.test header { box-shadow: inset 0 -3px 0 var(--critical); }
+  #status { font-weight: 600; white-space: nowrap; background: var(--ink); color: var(--surface);
+            border-radius: 4px; padding: 2px 9px; }
+  #session, #link { color: var(--muted); white-space: nowrap; }
+  #link::before { content: "●"; margin-right: 4px; color: var(--critical); }
+  #link.live::before { color: var(--good); }
+  #main { flex: 1; display: flex; min-height: 0; }
+  #stage { position: relative; flex: 1; min-width: 0; min-height: 0; }
+  #stage > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--surface); }
+  #empty { margin: auto; max-width: 30em; padding: 48px 24px; color: var(--ink-2); text-align: center; }
+
+  /* The chat lives on the boards, a thread under each step (2026-12-18). The header says when a reply came on a board
+     not on screen, or when Claude is answering on one, and takes the learner there. */
+  #reply-note {
+    font: inherit; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32em;
+    border: 1px solid var(--accent); color: var(--ink); background: transparent; border-radius: 4px; padding: 2px 9px;
+    cursor: pointer; flex: 0 0 auto; max-width: 45%;  /* before the label gives way, not after */
+  }
+  #reply-note::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
+                        background: var(--accent); vertical-align: 1px; }
+  #reply-note.working { border-color: var(--hairline); color: var(--ink-2); font-style: italic; }
+  #reply-note.working::before { background: var(--muted); }
+  @media (max-width: 560px) {
+    #session { display: none; }
+    header { gap: 6px; padding: 6px 8px; }
+    #link { font-size: 0; }
+    #link::before { font-size: 13px; margin-right: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="prev" title="Previous board (←)" disabled>‹</button>
+  <span id="pos">0 / 0</span>
+  <button id="next" title="Next board (→)" disabled>›</button>
+  <span id="kind" hidden></span>
+  <span class="spacer"></span>
+  <span id="test" hidden>⚠ TEST · Claude's session, not yours</span>
+  <span id="status" hidden></span>
+  <span id="session"></span>
+  <button id="reply-note" hidden></button>
+  <span id="link">offline</span>
+</header>
+<div id="main">
+<div id="stage">
+  <p id="empty">No boards yet. They appear here as Claude writes them to
+    <code>~/socratic-sessions/<span id="empty-session">…</span>/boards/</code>.</p>
+</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const frames = new Map();  // board name -> iframe, kept alive so a board's state survives navigation
+let boards = [], cur = -1;
+
+const KINDS = {
+  source: ['Source', ''],
+  schematic: ['Schematic', 'drawn by Claude, not to scale'],
+  toy: ['Toy model', 'invented parameters'],
+  prompt: ['Prompt', 'no data on this board'],
+};
+
+function log(board, type) {
+  fetch('/event', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({board, type}),
+  }).catch(() => {});
+}
+
+function frameFor(b) {
+  let f = frames.get(b.name);
+  if (!f) {
+    f = document.createElement('iframe');
+    f.src = `/s/boards/${encodeURIComponent(b.name)}`;
+    f.title = b.title;
+    $('stage').append(f);
+    frames.set(b.name, f);
+  }
+  return f;
+}
+
+let session = '';
+// Whether Claude reads the chat: a chat monitor's heartbeat, reported by the server. Off (OpenCode, no monitor, a
+// monitor that stopped), the boards' threads close their inputs and every board says "the terminal" where it would
+// say "the chat".
+let listening = false;
+const seen = new Set();  // boards the learner has had on screen
+
+// Every board the learner moves to is a history entry named in the hash, so the browser's Back and Forward move
+// between boards, a reload stays on the board, and a link opens it (the creator, 2026-12-07). `entry`: 'push' when
+// the learner moves; 'replace' for a move they did not ask for (the first board, a re-show, a restore), so it adds
+// no entry; 'none' when the browser has already moved (popstate).
+const hashOf = name => '#' + encodeURIComponent(name.replace(/\.html$/, ''));
+function boardInHash() {
+  try { return location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) + '.html' : ''; }
+  catch { return ''; }  // a malformed hash names no board
+}
+
+function show(i, {quiet = false, entry = 'push'} = {}) {
+  if (i < 0 || i >= boards.length) return;
+  const moved = i !== cur, name = boards[i].name;
+  if (moved && !quiet) log(name, 'view');
+  cur = i;
+  if (!seen.has(name)) { seen.add(name); boards.forEach((b, j) => j < i && tell(j)); }  // the boards before it are left
+  sessionStorage.setItem(`canvas:${session}`, name);  // a reload comes back to this board
+  if (entry !== 'none') history[entry === 'push' && moved ? 'pushState' : 'replaceState']({board: name}, '', hashOf(name));
+  const f = frameFor(boards[i]);
+  for (const g of frames.values()) g.hidden = g !== f;
+  // A reply that came on this board while another was on screen: shown now, and its thread brought into view.
+  const fresh = unread.filter(u => u.board === name);
+  if (fresh.length) {
+    unread = unread.filter(u => u.board !== name);
+    if (f.dataset.ready) f.contentWindow?.postMessage({canvas: 'goto', step: fresh[0].step}, location.origin);
+    else gotoOnHello.set(name, fresh[0].step);  // a frame still loading: once it has its threads
+  }
+  render();
+}
+
+// Each board's ending has a Next button; it is on when a later board exists. The learner moves on, never the viewer.
+// `left`: the learner has had a later board on screen, so this one is finished and marks no step as the current one.
+function tell(i) {
+  frames.get(boards[i]?.name)?.contentWindow?.postMessage(
+    {canvas: 'state', next: i < boards.length - 1, chat: listening, left: boards.slice(i + 1).some(b => seen.has(b.name))},
+    location.origin);
+}
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data?.canvas) return;
+  const i = boards.findIndex(b => frames.get(b.name)?.contentWindow === e.source);
+  if (i < 0) return;
+  if (e.data.canvas === 'hello') {
+    const name = boards[i].name, f = frames.get(name);
+    tell(i); handChat(name, true);
+    f.dataset.ready = '1';
+    if (gotoOnHello.has(name)) { e.source.postMessage({canvas: 'goto', step: gotoOnHello.get(name)}, location.origin); gotoOnHello.delete(name); }
+  }
+  if (e.data.canvas === 'next') show(i + 1);
+});
+
+function render() {
+  const b = boards[cur];
+  $('empty').hidden = !!b;
+  // The tab names the board on screen and its session, so it can be found among other tabs.
+  document.title = [session === 'qa' && 'TEST', b?.title, session].filter(Boolean).join(' · ') || 'Socratic learning';
+  // A board's own progress label (the warm-up is Q1); a board without one shows its place in the list.
+  $('pos').textContent = b ? b.progress || `${cur + 1} / ${boards.length}` : '0 / 0';
+  $('pos').classList.toggle('progress', !!b?.progress);
+  $('pos').title = b ? `board ${cur + 1} of ${boards.length} · ${b.title}` : '';
+  $('prev').disabled = !b || cur === 0;
+  $('next').disabled = !b || cur === boards.length - 1;
+  const fresh = boards.slice(cur + 1).some(x => !seen.has(x.name));
+  $('next').classList.toggle('fresh', fresh);
+  $('next').title = fresh ? 'A new board is ready (→)' : 'Next board (→)';
+  note();
+  const k = $('kind');
+  k.hidden = !b;
+  if (!b) return;
+  const [word, fallback] = KINDS[b.kind] || ['⚠ Unlabelled', 'no provenance given'];
+  const detail = b.source || fallback;
+  const strong = document.createElement('b');
+  strong.textContent = word;
+  k.replaceChildren(strong, document.createTextNode(detail ? ` · ${detail}` : ''));
+  k.title = detail;
+  k.classList.toggle('unlabelled', !KINDS[b.kind]);
+}
+
+function update({session: name, status, boards: list}) {
+  session = name;
+  $('session').textContent = session;
+  $('status').textContent = status;
+  $('status').hidden = !status;
+  const test = session === 'qa';  // Claude's test session: make it unmistakable (the learner drove it by mistake, 2026-10-01)
+  $('test').hidden = !test;
+  document.body.classList.toggle('test', test);
+  $('empty-session').textContent = session;
+  const before = new Map(boards.map(b => [b.name, b.mtime]));
+  const current = boards[cur]?.name;
+  boards = list;
+  for (const b of list) if (b.viewed) seen.add(b.name);  // seen before this page load (events.jsonl)
+  // A board whose file changed (or vanished) loses its frame; it is rebuilt on the next show.
+  for (const [name, f] of frames) {
+    const b = list.find(b => b.name === name);
+    if (!b || b.mtime !== before.get(name)) { f.remove(); frames.delete(name); }
+  }
+  // A new board waits behind › and the current board's Next button; only the first board is shown unasked.
+  const i = list.findIndex(b => b.name === current);
+  if (i >= 0) show(i, {quiet: true, entry: 'replace'});
+  else if (list.length) {
+    // On load, a board named in the hash (a reload, a link) wins over the one this tab showed last.
+    const saved = [boardInHash(), sessionStorage.getItem(`canvas:${session}`)]
+      .map(name => list.findIndex(b => b.name === name)).find(j => j >= 0) ?? -1;
+    show(saved >= 0 ? saved : list.length - 1, {entry: 'replace'});
+  } else { cur = -1; render(); }
+  list.forEach((b, j) => tell(j));
+  note();
+}
+
+$('prev').onclick = () => show(cur - 1);
+$('next').onclick = () => show(cur + 1);
+addEventListener('keydown', e => {
+  if (e.target.closest?.('textarea, input')) return;
+  if (e.key === 'ArrowLeft') show(cur - 1);
+  if (e.key === 'ArrowRight') show(cur + 1);
+});
+
+// Back or Forward: show the board that entry names, without a new entry. A board gone since then gives way to its
+// nearest neighbour in the direction of travel, and the entry is rewritten to name that one.
+addEventListener('popstate', e => {
+  if (!boards.length) return;
+  const name = e.state?.board ?? boardInHash();
+  const i = boards.findIndex(b => b.name === name);
+  if (i >= 0) return show(i, {entry: 'none'});
+  const after = boards.findIndex(b => b.name > name);  // boards are sorted by name
+  const back = name < (boards[cur]?.name ?? '');
+  show(after < 0 ? boards.length - 1 : back ? Math.max(after - 1, 0) : after, {entry: 'replace'});
+});
+
+// The stream. The server sends a ping event every 15 s, so a stream that has gone quiet is a dead one; a browser
+// does not always reconnect by itself (the learner had to reload, 2026-10-02), so the viewer does.
+let stream = null, heard = 0;
+const link = up => {
+  $('link').textContent = $('link').title = up ? 'live' : 'offline';  // the title: a narrow header shows only the dot
+  $('link').classList.toggle('live', up);
+};
+function connect() {
+  stream?.close();
+  stream = new EventSource('/stream');
+  heard = Date.now();
+  stream.addEventListener('boards', e => { heard = Date.now(); update(JSON.parse(e.data)); });
+  stream.addEventListener('ping', () => { heard = Date.now(); });
+  stream.addEventListener('chat', e => { heard = Date.now(); chatLines(JSON.parse(e.data)); });
+  stream.addEventListener('listening', e => {
+    heard = Date.now();
+    listening = !!JSON.parse(e.data).on;
+    boards.forEach((b, j) => tell(j));
+    note();
+  });
+  stream.onopen = () => { heard = Date.now(); link(true); };
+  stream.onerror = () => link(false);
+}
+// ---- The chat ------------------------------------------------------------------------------------------------------
+// The chat lives on the boards, a thread under each step (the creator, 2026-12-18). The viewer holds the one stream
+// of chat.jsonl and hands each board its own lines, each with its step: a board draws its threads, and posts the
+// learner's messages to /chat itself. A line from before the threads has no step: a learner line goes to its board's
+// end, and a Claude line with no board follows the learner line above it, which it answered (canvas/chat.py's
+// threads() does the same for Claude). What Claude is doing while a thread waits (the PreToolUse hook's `status`
+// lines) goes to every board.
+const chat = new Map();    // board → its lines, {from, text, step, cid, t} and {kind: 'delivered', cid}
+const owner = new Map();   // cid → the board of a learner message, for its `delivered` line
+const waits = new Map();   // 'board|step' → {board, step}: threads whose newest line is the learner's
+let unread = [];           // replies on boards not on screen when they came, {board, step}
+const gotoOnHello = new Map();  // board → the step whose thread to show once its frame says hello
+let doing = null, lastThread = null;
+
+function sort(r) {  // a chat.jsonl line → [board, line for the board], or null
+  if (r?.from === 'system') {
+    if (r.kind === 'delivered' && owner.has(r.cid)) return [owner.get(r.cid), {kind: 'delivered', cid: r.cid}];
+    if (r.kind === 'status' && typeof r.text === 'string') doing = r.text;
+    return null;
+  }
+  if ((r?.from !== 'learner' && r?.from !== 'claude') || typeof r.text !== 'string') return null;
+  let board = typeof r.board === 'string' && r.board ? r.board : null;
+  let step = Number.isInteger(r.step) || r.step === 'end' ? r.step : 'end';
+  if (!board) {
+    if (r.from !== 'claude' || !lastThread) return null;
+    [board, step] = lastThread;
+  }
+  if (r.from === 'learner') { lastThread = [board, step]; if (r.cid) owner.set(r.cid, board); }
+  doing = null;
+  const key = `${board}|${step}`;
+  // A recall's answer, written in its thread, waits for the board's check, not for Claude.
+  const recall = r.from === 'learner' && typeof r.recall === 'string' && r.recall ? r.recall : undefined;
+  if (r.from === 'claude') waits.delete(key); else if (!recall) waits.set(key, {board, step});
+  return [board, {from: r.from, text: r.text, step, cid: r.cid, t: r.t, ...(recall ? {recall} : {})}];
+}
+
+// A board's lines to its frame: all of them (`reset`: a board loaded, or the stream re-sent), or the new ones.
+function handChat(board, reset, lines = chat.get(board) || []) {
+  frames.get(board)?.contentWindow?.postMessage({canvas: 'chat', reset, lines, doing}, location.origin);
+}
+
+function chatLines({reset, lines}) {
+  if (reset) { chat.clear(); owner.clear(); waits.clear(); lastThread = null; }
+  const fresh = new Map();
+  for (const r of lines) {
+    const got = sort(r);
+    if (!got) continue;
+    const [board, line] = got;
+    if (!chat.has(board)) chat.set(board, []);
+    chat.get(board).push(line);
+    if (!fresh.has(board)) fresh.set(board, []);
+    fresh.get(board).push(line);
+    // A reply on a board not on screen: the header says so, until the learner goes there.
+    if (!reset && line.from === 'claude' && board !== boards[cur]?.name && !unread.some(u => u.board === board && u.step === line.step))
+      unread.push({board, step: line.step});
+  }
+  if (reset) for (const name of frames.keys()) handChat(name, true);
+  else for (const name of frames.keys()) handChat(name, false, fresh.get(name) || []);  // every board: `doing` may have changed
+  note();
+}
+
+// The header's note: a reply waiting on another board, else Claude answering on another board.
+function note() {
+  const n = $('reply-note'), title = name => boards.find(b => b.name === name)?.title || name.replace(/\.html$/, '');
+  unread = unread.filter(u => boards.some(b => b.name === u.board));
+  const away = [...waits.values()].filter(w => w.board !== boards[cur]?.name && boards.some(b => b.name === w.board));
+  const target = unread[0] || (listening && away.at(-1));
+  n.hidden = !target;
+  if (!target) return;
+  const working = !unread.length;
+  n.classList.toggle('working', working);
+  n.textContent = working ? `Claude is answering on ${title(target.board)}…`
+    : `New reply${unread.length > 1 ? `s (${unread.length})` : ''} on ${title(target.board)} →`;
+  n.title = 'Show that board';
+  n.onclick = () => show(boards.findIndex(b => b.name === target.board));
+}
+
+setInterval(() => {
+  if (stream.readyState === EventSource.CLOSED || Date.now() - heard > 40000) connect();
+}, 5000);
+connect();
+</script>
+</body>
+</html>

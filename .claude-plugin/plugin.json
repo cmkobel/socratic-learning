@@ -1,0 +1,33 @@
+{
+  "name": "socratic",
+  "description": "Learn any scientific topic fast: a Socratic quiz in a chat beside a live canvas of interactive boards (predictions with confidence, clocked hints, transfer problems), built one question ahead, with spaced reviews afterwards.",
+  "author": {
+    "name": "Carl M. Kobel"
+  },
+  "homepage": "https://gitlab.com/cm2kobel/socratic-learning",
+  "repository": "https://gitlab.com/cm2kobel/socratic-learning",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "registry.npmjs.org",
+      "cdn.playwright.dev",
+      "playwright.download.prss.microsoft.com"
+    ]
+  },
+  "keywords": [
+    "learning",
+    "socratic",
+    "quiz",
+    "spaced-repetition",
+    "education"
+  ],
+  "mcpServers": {
+    "socratic-chat": {
+      "command": "python3",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/canvas/chat.py"
+      ]
+    }
+  }
+}

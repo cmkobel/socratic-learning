@@ -1,0 +1,14 @@
+# the learner's records stay local: this repository is public. Sessions live in ~/socratic-sessions;
+# examples/ holds boards only, and these keep a copied session from bringing its records along.
+examples/*/events.jsonl
+examples/*/learner.md
+examples/*/terms.md
+examples/*/reviews.json
+examples/*/sketches/
+examples/*/chat.jsonl
+examples/*/.chat-*
+__pycache__/
+.DS_Store
+
+# the headless test's Playwright (package.json); socratic-setup or Claude Code installs it
+node_modules/

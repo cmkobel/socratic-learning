@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q8: a colleague's plot</title>
+<meta name="kind" content="toy">
+<meta name="source" content="Toy Xenium-style data, all parameters invented (the Xenium setting is the toy's, not a paper's): 3 sections × 70 bins, 20 genes, values on a log-normalised scale, board.rng(8). Each bin: a position u along the tissue (uniform 0 to 1), a total count (log-normal, median 183, range 48 to 780; after normalising, 0.08 × its standardised log is left on every gene), noise N(0, 0.45²) per gene. Genes 9 to 12 rise by 1.2 × (u − 0.5), genes 13 to 16 fall by as much; genes 17 to 20 share a cell-type mix (0.35 × N(0, 1)). Sections 1, 2, 3 are days 0, 3, 7, each run on its own day. The size s (0 to 3) shifts four genes by s × 0, 3/7, 1 in sections 1, 2, 3: genes 1 to 4 for a time effect, genes 5 to 8 for a section (batch) effect, both sets at s/√2 for both. PCA: centred, unscaled, sample covariance (n − 1), Jacobi eigenvectors; signs set so that day 7 lies right and the tissue's far end up. Measured in node at s = 2 (time, section, both): PC1 explains 36.3%, 37.3%, 37.5%; r(PC1, day) 0.96, 0.96, 0.95; r(PC1, log total count) 0.13, 0.14, 0.17; r(PC2, position) 0.90 in all three. At s = 0, PC1 follows position (r = 0.90). The groups take PC1 from s = 1.2 (time, section) and 1.1 (both). Sources: Hicks et al. 2018, Biostatistics 19(4):562–578, doi:10.1093/biostatistics/kxx053; Jolliffe &amp; Cadima 2016, Phil. Trans. R. Soc. A 374:20150202, doi:10.1098/rsta.2015.0202; Novembre &amp; Stephens 2008, Nat. Genet. 40:646–649, doi:10.1038/ng.139; Shlens 2014, arXiv:1404.1100.">
+<style>
+  ul.ctx { margin: 0 0 10px; padding-left: 20px; max-width: 46em; }
+  ul.ctx li { margin: 3px 0; }
+  .fig svg { display: block; width: 100%; height: auto; }
+  .fig text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--ink-2); }
+  .fig text.lab { font-weight: 600; fill: var(--ink); }
+  .fig text.q { font: 600 40px system-ui, sans-serif; fill: var(--ink); }
+  #fig-setup { margin: 4px 0 10px; max-width: 680px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin: 6px 0 8px; }
+  .controls label, .controls span.lbl { font-size: 14px; color: var(--ink-2); }
+  .controls input[type=range] { width: 220px; vertical-align: middle; }
+  .controls fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-start; }
+  #fig-pc { flex: 0 1 520px; min-width: 280px; margin: 4px 0; }
+  #design { flex: 1 1 300px; min-width: 300px; max-width: 380px; margin: 4px 0; }
+  #design th { white-space: nowrap; }
+  #design table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  #design th, #design td { border: 1px solid var(--grid); padding: 4px 10px; text-align: center; }
+  #design td.none { color: var(--muted); }
+  .legwrap { position: relative; min-height: 1.6lh; }
+  .legwrap .legend.off { visibility: hidden; position: absolute; top: 0; left: 0; }
+  .ramp { display: inline-block; width: 90px; height: 10px; border-radius: 2px; vertical-align: middle; margin: 0 6px;
+          background: linear-gradient(90deg, var(--seq-lo), var(--seq-hi)); }
+  .readout { font-variant-numeric: tabular-nums; margin: 6px 0; max-width: 46em; }
+  #r-made { min-height: 2lh; }
+  #r-pc { min-height: 2lh; }
+  #r-check { min-height: 3lh; }
+</style>
+</head>
+<body>
+<main>
+<h1>Q8: a colleague's plot</h1>
+
+<section class="step" id="s-recall">
+  <div class="recall" data-id="r8-counts">
+    <p><b>Without looking back:</b> a PC1 map of raw counts glows at the section's edges and over a fold, and every
+       gene loads positive on it. What is PC1 most likely, and what would you do before reading it?</p>
+    <div class="answer">
+      <ol class="units">
+        <li>PC1 most likely follows each bin's total count, how many transcripts it captured, not a cell type.</li>
+        <li>Loadings all of one sign make an "overall size" component: every gene rises together in the bins that
+            captured more.</li>
+        <li>Before reading it, colour the bins by total count, and normalise per bin (then log) before reading any
+            PC as biology.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="step" id="s-predict">
+  <h2>Three groups on PC1</h2>
+  <ul class="ctx">
+    <li>A colleague studies how a tissue heals after an injury. They cut <b>one section per timepoint</b>: day 0,
+        day 3 and day 7 after the injury. Each section went through the Xenium on its own day.</li>
+    <li>They binned the sections, <b>log-normalised</b> the counts (each bin's counts divided by its total, times
+        10,000, then log(1 + x)), pooled the bins of all three sections and ran PCA.</li>
+    <li>A section can also differ from another for reasons that have nothing to do with the tissue: how it was cut,
+        fixed and stained, and the run it went through. Such a difference is a <b>batch effect</b>; the sections
+        here are the batches.</li>
+    <li>Their plot, below: each dot is a bin, placed by its PC1 and PC2 scores, coloured by its section. PC1 splits
+        the bins into three groups, one per section.</li>
+  </ul>
+  <figure class="fig" id="fig-setup">
+    <svg id="setup" viewBox="0 0 680 300" role="img" aria-label="The colleague's plot: 210 bins, PC1 across and PC2 up, in three groups along PC1, one per section; section 1 is day 0, section 2 day 3, section 3 day 7, each run on its own day. A question mark asks what separates the groups."></svg>
+    <figcaption>The colleague's PC1-against-PC2 plot (a toy, provenance above). The legend gives each section's
+      timepoint and run.</figcaption>
+  </figure>
+  <p><b>What can the colleague conclude from PC1?</b> Choose below.</p>
+  <div class="predict" data-id="q8-plot">
+    <button data-value="time">The tissue changes over time: PC1 follows the healing from day 0 to day 7</button>
+    <button data-value="confounded" data-correct>The sections differ, but a time effect and a section effect cannot be told apart</button>
+    <button data-value="count">Nothing: on log-normalised bins, PC1 is still each bin's total count</button>
+    <button data-value="arch">PC1 is the arch of a gradient along the tissue, so there are no real groups</button>
+  </div>
+</section>
+
+<section class="step" id="s-observe">
+  <h2>Make the groups yourself</h2>
+  <p><b>On the board:</b> choose what made the groups and drag their size; watch the plot and the numbers. Then
+     colour the bins by each of the three, one at a time.</p>
+  <p><b>Total count</b> is a bin's transcripts of all genes added up, before normalising; <b>position</b> is where
+     the bin sits along the tissue's long axis, 0 at one end and 1 at the far end.</p>
+  <div class="controls">
+    <fieldset><span class="lbl">What made the groups:</span>
+      <label><input type="radio" name="made" value="time" checked> a time effect</label>
+      <label><input type="radio" name="made" value="batch"> a section (batch) effect</label>
+      <label><input type="radio" name="made" value="both"> both</label></fieldset>
+    <label>size <b id="vS" style="min-width: 3ch">2.0</b> <input type="range" id="S" min="0" max="3" step="0.1" value="2" aria-label="size of the effect, 0 to 3"></label>
+  </div>
+  <div class="controls">
+    <fieldset><span class="lbl">Colour the bins by:</span>
+      <label><input type="radio" name="col" value="section" checked> section</label>
+      <label><input type="radio" name="col" value="count"> total count</label>
+      <label><input type="radio" name="col" value="pos"> position along the tissue</label></fieldset>
+  </div>
+  <div class="row">
+    <figure id="fig-pc">
+      <div class="legwrap">
+        <div class="legend" id="leg-sec"><span data-key="--s1 dot">section 1 · day 0</span> <span data-key="--s2 dot">section 2 · day 3</span> <span data-key="--s3 dot">section 3 · day 7</span></div>
+        <div class="legend off" id="leg-seq"><span id="leg-lo">low</span><span class="ramp"></span><span id="leg-hi">high</span></div>
+      </div>
+      <canvas id="plot-pc" class="plot" role="img" aria-label="PC1 against PC2 of the toy bins, coloured by the chosen variable"></canvas>
+      <figcaption>PC1 against PC2 of the 210 toy bins. Hover a bin for its values.</figcaption>
+    </figure>
+    <div id="design">
+      <p><b>The design:</b> bins per section and day.</p>
+      <table><tr><th></th><th>day 0</th><th>day 3</th><th>day 7</th></tr>
+        <tr><th>section 1</th><td>70</td><td class="none">none</td><td class="none">none</td></tr>
+        <tr><th>section 2</th><td class="none">none</td><td>70</td><td class="none">none</td></tr>
+        <tr><th>section 3</th><td class="none">none</td><td class="none">none</td><td>70</td></tr></table>
+      <p class="muted">Every day-3 bin is a section-2 bin. Two causes that vary together in the design like this
+        are <b>confounded</b>: no analysis of these data can pull them apart.</p>
+    </div>
+  </div>
+  <p class="readout" id="r-made"></p>
+  <p class="readout" id="r-pc"></p>
+  <p class="readout" id="r-check"></p>
+  <p class="muted">A toy: 210 bins and 20 genes, all numbers invented (provenance above).</p>
+  <p><button class="primary" data-next>Next: show me</button></p>
+</section>
+
+<section class="step" id="s-showme">
+  <h2>Show me</h2>
+  <p>Another Xenium study, binned: lymph nodes from six patients, three infected and three not, one section per
+     patient. PCA on <b>raw counts</b> (not normalised). PC1 explains the most variance, and every gene loads on it
+     with the same sign. PC2 is a mid-zone wave: high in the middle of each section's long axis, low at both ends,
+     in every section. Neither PC separates the infected from the uninfected.</p>
+  <p><b>Which reading holds, with what to do next?</b> Choose on the board.</p>
+  <div class="showme" data-id="q8-lymph">
+    <button data-correct>PC1 is likely total count, PC2 a gradient's wave: normalise and log, then colour by count and by position</button>
+    <button data-nudge="A mid-zone wave in every section, of both groups, is what a smooth gradient along the tissue gives with no event at all. What would colouring PC2 by position show?">PC1 is only total count: normalise and log, and PC2's mid-zone wave then shows what infection does to the node</button>
+    <button data-nudge="A gradient's PC1 has loadings of both signs: genes that rise along the axis and genes that fall. What makes every gene load with the same sign, on raw counts?">PC1 and PC2 are the arch of one gradient along the axis: colour by position, and nothing else needs checking</button>
+    <button data-nudge="Scaling divides each gene, a column, by its spread. A bin's total count lives in the rows: in a big bin every gene is still high after scaling. What works on the rows?">Scale each gene to variance 1 and run again: that removes the one-sign PC1, and PC2 can then be read as infection</button>
+    <div class="answer"><p><b>Total count and a gradient, before any biology.</b> On raw counts, loadings all of one
+      sign are an "overall size" component (Jolliffe &amp; Cadima 2016), here each bin's total count; per-bin
+      normalisation and log remove most of it, though not all (Hicks et al. 2018). A wave that peaks mid-axis in
+      every section is what a smooth gradient gives with no event (Novembre &amp; Stephens 2008): colour PC2 by
+      position. Scaling genes works on the columns and leaves the totals in. Then compare infected with uninfected
+      across patients: with three per condition, patient-to-patient differences, sections and their runs included,
+      can be weighed against infection, which the colleague's one section per timepoint could not.</p></div>
+  </div>
+  <p><button class="primary" data-next>Next: explain it</button></p>
+</section>
+
+<section class="step" data-where="terminal">
+  <h2>Explain it</h2>
+  <p><b>Your colleague's plot: say what PC1 probably is, and name three checks you would run before believing it is
+     biology.</b></p>
+  <details class="hint" data-unlock="90"><summary>Hint 1</summary>
+    <p>Go back to the observe step and try each choice under <i>Colour the bins by</i>. What does each one rule in
+       or out? And look at the design table: which comparison is missing?</p></details>
+  <details class="hint" data-unlock="180"><summary>Hint 2</summary>
+    <p>PC1 is probably the section, and so the day; the design cannot say which. Batch confounded with condition is
+       common: 82.1 to 100% across 8 studies, and 118 cells from one tumour run on two sequencers formed two
+       clusters (Hicks et al. 2018). Checks: colour by section and look at the design (a batch needs more than one
+       section per timepoint, or timepoints mixed within a run); colour by total count (loadings all of one sign
+       are "overall size", Jolliffe &amp; Cadima 2016); colour by position (a gradient gives waves with no event,
+       Novembre &amp; Stephens 2008). The largest variance is only "sometimes" the important structure (Shlens
+       2014: "sometimes, incorrect").</p></details>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+// ---- the toy, as simulated in node ----
+const NS = 70, G = 20, DAYS = [0, 3, 7], POS = [0, 3 / 7, 1];
+const R = board.rng(8), BINS = [];
+for (let k = 0; k < 3; k++) for (let i = 0; i < NS; i++) {
+  const u = R.uniform(), lt = Math.log(200) + 0.5 * R.gauss(), zc = R.gauss();
+  const e = Array.from({length: G}, () => 0.45 * R.gauss());
+  BINS.push({k, u, T: Math.round(Math.exp(lt)), lt, zc, e});
+}
+const mlt = BINS.reduce((s, b) => s + b.lt, 0) / BINS.length;
+function data(mode, s) {   // log-normalised values, bins × genes, before centring
+  const wt = mode === 'time' ? s : mode === 'both' ? s / Math.SQRT2 : 0;
+  const wb = mode === 'batch' ? s : mode === 'both' ? s / Math.SQRT2 : 0;
+  return BINS.map(b => b.e.map((e, g) => {
+    let v = 2 + e + 0.08 * (b.lt - mlt) / 0.5;           // a little total count left after normalising
+    if (g < 4) v += wt * POS[b.k];                      // time: four response genes rise with the day
+    else if (g < 8) v += wb * POS[b.k];                 // section: four genes shifted by the run
+    else if (g < 12) v += 1.2 * (b.u - 0.5);            // gradient along the tissue, rising
+    else if (g < 16) v -= 1.2 * (b.u - 0.5);            // and falling
+    else v += 0.35 * b.zc;                               // a cell-type mix
+    return v;
+  }));
+}
+function corr(a, b) {
+  const n = a.length, ma = a.reduce((s, x) => s + x, 0) / n, mb = b.reduce((s, x) => s + x, 0) / n;
+  let sab = 0, saa = 0, sbb = 0;
+  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; }
+  return sab / Math.sqrt(saa * sbb);
+}
+function eig(S) {          // Jacobi: eigenvalues and eigenvectors of a symmetric matrix
+  const n = S.length, A = S.map(r => r.slice()), V = A.map((r, i) => r.map((_, j) => +(i === j)));
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += A[i][j] ** 2;
+    if (off < 1e-20) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(A[p][q]) < 1e-15) continue;
+      const th = 0.5 * Math.atan2(2 * A[p][q], A[q][q] - A[p][p]), c = Math.cos(th), sn = Math.sin(th);
+      for (let k = 0; k < n; k++) { const akp = A[k][p], akq = A[k][q]; A[k][p] = c * akp - sn * akq; A[k][q] = sn * akp + c * akq; }
+      for (let k = 0; k < n; k++) { const apk = A[p][k], aqk = A[q][k]; A[p][k] = c * apk - sn * aqk; A[q][k] = sn * apk + c * aqk; }
+      for (let k = 0; k < n; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - sn * vkq; V[k][q] = sn * vkp + c * vkq; }
+    }
+  }
+  return A.map((r, i) => i).sort((i, j) => A[j][j] - A[i][i]).map(i => ({val: A[i][i], vec: V.map(r => r[i])}));
+}
+const SEC = BINS.map(b => b.k), POSU = BINS.map(b => b.u), LT = BINS.map(b => b.lt);
+function pca(mode, s) {
+  const X = data(mode, s), n = X.length, mu = Array(G).fill(0);
+  X.forEach(r => r.forEach((v, g) => mu[g] += v / n));
+  const C = X.map(r => r.map((v, g) => v - mu[g]));
+  const S = Array.from({length: G}, (_, i) => Array.from({length: G}, (_, j) => C.reduce((t, r) => t + r[i] * r[j], 0) / (n - 1)));
+  const E = eig(S), tr = E.reduce((t, e) => t + e.val, 0);
+  const pcs = E.slice(0, 2).map(e => ({vec: e.vec, ve: e.val / tr, sc: C.map(r => r.reduce((t, v, g) => t + v * e.vec[g], 0))}));
+  for (const p of pcs) {   // signs are arbitrary: day 7 to the right, the far end of the tissue up
+    const rp = corr(p.sc, SEC), ru = corr(p.sc, POSU);
+    if ((Math.abs(rp) > Math.abs(ru) ? rp : ru) < 0) { p.vec = p.vec.map(v => -v); p.sc = p.sc.map(v => -v); }
+  }
+  const [a, b] = pcs;
+  return {pc1: a.sc, pc2: b.sc, ve1: a.ve, ve2: b.ve, l1: a.vec, l2: b.vec,
+    r1sec: corr(a.sc, SEC), r1day: corr(a.sc, SEC.map(k => DAYS[k])), r1T: corr(a.sc, LT), r1u: corr(a.sc, POSU),
+    r2u: corr(b.sc, POSU), r2sec: corr(b.sc, SEC.map(k => DAYS[k]))};
+}
+const CACHE = new Map();
+const run = (mode, s) => { const k = mode + s.toFixed(1); if (!CACHE.has(k)) CACHE.set(k, pca(mode, s)); return CACHE.get(k); };
+const SECTOK = ['--s1', '--s2', '--s3'];
+const f2 = v => v.toFixed(2).replace('-', '−');
+
+// ---- the setup figure (predict step): the colleague's plot, and the question ----
+(() => {
+  const q = run('time', 2), svg = $('setup');
+  const x0 = 60, y0 = 20, W = 420, H = 250, X = v => x0 + (v + 4) / 8 * W, Y = v => y0 + H / 2 - v / 3.2 * H / 2;
+  let s = `<rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="none" stroke="var(--grid)"/>`
+    + `<line x1="${x0}" y1="${Y(0)}" x2="${x0 + W}" y2="${Y(0)}" stroke="var(--axis)"/>`
+    + `<line x1="${X(0)}" y1="${y0}" x2="${X(0)}" y2="${y0 + H}" stroke="var(--axis)"/>`
+    + `<text x="${x0 + W}" y="${y0 + H + 18}" text-anchor="end">PC1 →</text>`
+    + `<text x="${x0 + 4}" y="${y0 + 14}">↑ PC2</text>`;
+  q.pc1.forEach((v, i) => { s += `<circle cx="${X(v).toFixed(1)}" cy="${Y(q.pc2[i]).toFixed(1)}" r="3" fill="var(${SECTOK[BINS[i].k]})" stroke="var(--surface)" stroke-width="1"/>`; });
+  // the question: a bracket over the three groups
+  const by = y0 + 26;
+  s += `<path d="M${X(-3)} ${by + 8} V${by} H${X(3.2)} V${by + 8}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`
+    + `<text class="q" x="${X(0.1)}" y="${by - 4}" text-anchor="middle">?</text>`
+    + `<text class="lab" x="${X(1.9)}" y="${by - 10}">what separates them?</text>`;
+  const lx = 505, rows = [['section 1', 'day 0', 'Xenium run 1, its own day'], ['section 2', 'day 3', 'Xenium run 2, its own day'], ['section 3', 'day 7', 'Xenium run 3, its own day']];
+  rows.forEach((r, k) => { const ly = 60 + k * 64;
+    s += `<circle cx="${lx + 6}" cy="${ly - 4}" r="5" fill="var(${SECTOK[k]})"/>`
+      + `<text class="lab" x="${lx + 18}" y="${ly}">${r[0]}</text>`
+      + `<text x="${lx + 18}" y="${ly + 17}">${r[1]} after injury</text>`
+      + `<text x="${lx + 18}" y="${ly + 33}">${r[2]}</text>`; });
+  svg.innerHTML = s;
+})();
+
+// ---- the observe step ----
+let mode = 'time', S = 2, col = 'section';
+const LTmin = Math.min(...LT), LTmax = Math.max(...LT);
+function hex2rgb(h) { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); }
+function seq(t) { const a = hex2rgb(board.css('--seq-lo')), b = hex2rgb(board.css('--seq-hi'));
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`; }
+const tOf = i => col === 'count' ? (LT[i] - LTmin) / (LTmax - LTmin) : POSU[i];
+const pc = board.plot($('plot-pc'), {
+  width: 520, height: w => Math.round(w * 0.7), margin: {l: 46, r: 14, t: 10, b: 40}, x: [-5, 5], y: [-3.2, 3.2], radius: 10,
+  points: () => { const q = run(mode, S); return q.pc1.map((x, i) => ({x, y: q.pc2[i], i})); },
+  tip: q => { const b = BINS[q.i]; return [`bin **${q.i + 1}** · section **${b.k + 1}** · day **${DAYS[b.k]}**`,
+    `total count **${b.T}** · position **${b.u.toFixed(2)}**`, {text: `PC1 ${f2(q.x)} · PC2 ${f2(q.y)}`, sub: true}]; },
+  draw(c, p) {
+    const q = run(mode, S), ticks = [-4, -2, 0, 2, 4];
+    p.axes({x: {ticks, label: 'PC1 →', fmt: v => board.num(v, 0)}, y: {ticks: [-2, 0, 2], label: '↑ PC2', fmt: v => board.num(v, 0)}});
+    const ring = board.css('--surface');
+    q.pc1.forEach((x, i) => {
+      if (col === 'section') { p.mark(x, q.pc2[i], {token: SECTOK[BINS[i].k], r: 3.2, lift: p.hover === i}); return; }
+      const ctx = p.ctx, r = p.hover === i ? 4.6 : 3.2;
+      ctx.beginPath(); ctx.arc(p.X(x), p.Y(q.pc2[i]), r, 0, 2 * Math.PI);
+      ctx.strokeStyle = p.hover === i ? board.css('--ink') : ring; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = seq(tOf(i)); ctx.fill();
+    });
+  },
+});
+
+const MADE = {
+  time: 'Made by a <b>time effect</b> alone: four response genes rise with the day (day 3 gets 3/7 of the day-7 shift).',
+  batch: 'Made by a <b>section (batch) effect</b> alone: four other genes shifted by each section\'s run, by the same amounts.',
+  both: 'Made by <b>both</b>: the time genes and the section genes, each at the size ÷ √2, so the groups lie as far apart.',
+};
+function update() {
+  const q = run(mode, S);
+  $('vS').textContent = S.toFixed(1);
+  $('r-made').innerHTML = MADE[mode];
+  const sep = q.r1day >= 0.5;
+  board.text($('r-pc'), `PC1 explains **${(100 * q.ve1).toFixed(1)}%** of the variance, PC2 **${(100 * q.ve2).toFixed(1)}%**. `
+    + `PC1 against day: r = **${f2(q.r1day)}**; against section the same, for they are the same bins.`);
+  let t;
+  if (col === 'section') t = sep
+    ? `Coloured by section: the groups are the sections, and so the days. The plot looks the same whichever made them.`
+    : `Coloured by section: at this size PC1 does not split the sections; the groups take PC1 from about 1.2.`;
+  else if (col === 'count') t = `Coloured by total count: PC1 against log total count r = **${f2(q.r1T)}**. `
+    + `After per-bin normalisation and log, PC1 is not how much each bin captured.`;
+  else { const a = Math.abs(q.r1u), b = Math.abs(q.r2u);
+    t = `Coloured by position: PC1 against position r = **${f2(q.r1u)}**, PC2 r = **${f2(q.r2u)}**. `
+      + (a > b ? 'Here the tissue axis, a gradient, takes PC1.' : 'The tissue axis, a gradient, is PC2, not PC1.'); }
+  board.text($('r-check'), t);
+  const sq = col !== 'section';
+  $('leg-sec').classList.toggle('off', sq);
+  $('leg-seq').classList.toggle('off', !sq);
+  $('leg-lo').textContent = col === 'count' ? `total count ${Math.min(...BINS.map(b => b.T))}` : 'position 0';
+  $('leg-hi').textContent = col === 'count' ? `${Math.max(...BINS.map(b => b.T))} (log scale)` : '1 (far end)';
+  pc.render();
+}
+document.querySelectorAll('input[name=made]').forEach(el => el.addEventListener('change', () => {
+  mode = el.value; board.send('made', {mode, size: S}); update(); }));
+document.querySelectorAll('input[name=col]').forEach(el => el.addEventListener('change', () => {
+  col = el.value; board.send('colour', {by: col}); update(); }));
+$('S').addEventListener('input', () => { S = Number($('S').value); board.tally('size', {mode, size: S}); update(); });
+$('s-observe').addEventListener('reveal', update);
+update();
+</script>
+</body>
+</html>

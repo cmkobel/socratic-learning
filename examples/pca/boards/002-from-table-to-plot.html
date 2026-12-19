@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q2: from a table of bins to a plot</title>
+<meta name="kind" content="toy">
+<meta name="source" content="Toy, invented. 150 bins on a 15 × 10 grid; a hidden gradient z rises from left to right across the section (column offset / 4.3 plus noise of sd 0.35, then standardised); gene A = 10 + 1.0·(0.75·z + 0.66·noise), gene B = 20 + 2.0·(0.8·z + 0.6·noise), noise standard normal; seed 7 (board.rng, mulberry32). Columns centred, no scaling; PCA by the 2 × 2 covariance matrix. Measured in node: variances 0.94 (gene A) and 3.95 (gene B), total 4.88; PC1 at 72.2° from gene A's axis, loadings 0.31 and 0.95, variance 4.30 (88.0%); PC2 0.59 (12.0%); the least-squares line of B on A at 49.1°, variance along it 3.73 (76.3%); gene B's axis 3.95 (80.9%); PC1 score against column r = 0.81. Show me loadings invented. PC1 as the direction of greatest variance, scores, loadings and variance explained: Jolliffe & Cadima 2016, Phil. Trans. R. Soc. A 374:20150202, doi:10.1098/rsta.2015.0202 (§2a, eq. 2.2–2.6); Shlens 2014, arXiv:1404.1100. Along + across = total is this toy's arithmetic (Pythagoras on each bin), not a citation.">
+<style>
+  ul.ctx { margin: 0 0 10px; padding-left: 20px; max-width: 48em; }
+  ul.ctx li { margin: 3px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: flex-start; }
+  .row figure { flex: 1 1 340px; max-width: 420px; margin: 4px 0 6px; }
+  #fig-setup { max-width: 420px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; margin: 6px 0 8px; }
+  .controls label { font-size: 14px; color: var(--ink-2); }
+  .controls input[type=range] { width: 220px; vertical-align: middle; }
+  .readout { font-variant-numeric: tabular-nums; margin: 6px 0; max-width: 48em; min-height: 2lh; }
+  .formula { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  figcaption { min-height: 3lh; }
+</style>
+</head>
+<body>
+<main>
+<h1>Q2: from a table of bins to a plot</h1>
+
+<section class="step" id="s-predict">
+  <p>The whole of PCA on two genes, so the cloud fits on the page. Each dot is one bin; the words you need:</p>
+  <ul class="ctx">
+    <li><b>Centring</b>: subtract each gene's mean count from its column, so the cloud's centre sits at 0, 0. A bin
+      with average counts lands on the centre.</li>
+    <li><b>Variance</b>: how spread out values are, the average squared distance from their mean. The cloud's
+      <b>total variance</b> is gene A's variance plus gene B's.</li>
+    <li><b>Projection</b>: drop a bin onto a line through the centre at a right angle. Where it lands is its
+      projection, and how far that is from the centre (with a sign) is the bin's <b>score</b> on that line.</li>
+    <li><b>PC1</b> is the line through the centre along which the projections have the <b>greatest variance</b>
+      (Jolliffe &amp; Cadima 2016). PC2 is at right angles to it.</li>
+    <li>A line's <b>loadings</b> are its direction written as one weight per gene, so a score is
+      <span class="formula">w<sub>A</sub>·(gene A − its mean) + w<sub>B</sub>·(gene B − its mean)</span>.
+      A component's <b>variance explained</b> is its variance as a share of the total.</li>
+  </ul>
+  <div class="row">
+    <figure id="fig-setup">
+      <canvas id="plot-setup" class="plot" role="img" aria-label="150 bins as dots on centred gene A and gene B axes, an elongated cloud tilted up to the right, with three lines through its centre labelled a, b and c; which one is PC1 is a question mark."></canvas>
+      <figcaption>150 bins of a toy section, centred. Equal scales on both axes, so angles are true. Line
+        <b>a</b> is the least-squares line of B on A (the trend line a spreadsheet draws: the smallest squared
+        <i>vertical</i> misses). Line <b>c</b> is gene B's own axis. Line <b>b</b> lies between them. Which is PC1: <b>?</b></figcaption>
+    </figure>
+  </div>
+  <p><b>Which line is PC1?</b> Choose below.</p>
+  <div class="predict" data-id="q2-pc1">
+    <button data-value="regression">Line a (49°): the trend line, with the smallest vertical misses</button>
+    <button data-value="pc1" data-correct>Line b (72°): the line between the trend line and gene B's axis</button>
+    <button data-value="geneB">Line c (90°): gene B's axis, since gene B spreads the most</button>
+  </div>
+</section>
+
+<section class="step" id="s-observe">
+  <h2>Turn the axis and watch the spread</h2>
+  <p>Every bin's distance from the centre splits, at a right angle, into a part <b>along</b> the axis and a part
+    <b>across</b> it. Turn the axis: the left figure draws each bin's drop onto it, the right one plots the variance
+    along and across at every angle. <b>On the board:</b> move the slider, and hover a dot for its numbers.</p>
+  <div class="controls">
+    <label>axis angle <b id="vAng" style="min-width: 4ch">0°</b> <input type="range" id="ang" min="0" max="180" step="1" value="0" aria-label="axis angle in degrees from gene A's axis"></label>
+  </div>
+  <p class="readout" id="r-var"></p>
+  <div class="row">
+    <figure>
+      <canvas id="plot-cloud" class="plot" role="img" aria-label="The centred cloud with a rotating axis through its centre and each bin's right-angle drop onto it"></canvas>
+      <figcaption>The axis (orange) turns through the centre; each hairline is a bin's drop onto it, and the
+        orange ticks on it are the projections. The dashed line is at right angles.</figcaption>
+    </figure>
+    <figure>
+      <div class="legend"><span data-key="--s2">variance along the axis</span> <span data-key="--s3">variance across it</span> <span data-key="--muted dash">total, 4.88</span></div>
+      <canvas id="plot-angle" class="plot" role="img" aria-label="Variance along and across the axis against the angle from 0 to 180 degrees; along peaks at 72 degrees at 4.30, across is lowest there at 0.59, and the two always sum to 4.88"></canvas>
+      <figcaption>Along peaks at 72° (4.30) where across is lowest (0.59). The two curves mirror each other
+        about the dashed total.</figcaption>
+    </figure>
+  </div>
+  <details class="twin"><summary>Table view: variance at the three lines (optional)</summary><table id="table-lines"></table></details>
+  <h3>The end of the pipeline</h3>
+  <p>The angle with the most variance along it is PC1, at <b>72.2°</b>: loadings <b>0.31</b> for gene A and
+    <b>0.95</b> for gene B. PC2 is the line at right angles. Each bin's two scores are its new coordinates: plotted
+    PC1 against PC2 (left), the cloud is just turned so that its longest spread lies flat. PC1 explains
+    <b>88.0%</b> of the variance, PC2 <b>12.0%</b>; together, with two genes, all of it. The scores put back on the
+    bins' places in the section (right) are the picture you would read in your own data.</p>
+  <div class="row">
+    <figure>
+      <canvas id="plot-scores" class="plot" role="img" aria-label="The bins' PC1 scores against their PC2 scores: the same cloud turned so its long axis is horizontal"></canvas>
+      <figcaption>PC1 score against PC2 score, equal scales. The spread from left to right is 4.30, from bottom to top
+        0.59.</figcaption>
+    </figure>
+    <figure>
+      <div class="legend"><span data-key="--seq-lo square">low PC1 score</span> <span data-key="--seq-hi square">high</span></div>
+      <canvas id="plot-map" class="plot" role="img" aria-label="The 15 by 10 grid of bins in the section, each coloured by its PC1 score, low on the left and high on the right"></canvas>
+      <figcaption>The section, each bin coloured by its PC1 score. In this toy both genes rise from left to right
+        across the section; PC1 recovers that gradient (score against column, r = 0.81).</figcaption>
+    </figure>
+  </div>
+  <p><button class="primary" data-next>Next: show me</button></p>
+</section>
+
+<section class="step" id="s-showme">
+  <h2>Show me</h2>
+  <p>You run PCA in scanpy on the centred bins of a Xenium section of a lung tumour. PC1's largest loadings are
+    <b>EPCAM +0.52</b> and <b>KRT8 +0.48</b> (epithelial genes), <b>PTPRC −0.50</b> and <b>CD3E −0.45</b> (immune
+    genes); every other gene's loading is near 0. A bin's score is each gene's loading times its count minus that
+    gene's mean, summed (invented numbers).</p>
+  <p><b>Which bin has the highest PC1 score?</b> Choose on the board.</p>
+  <div class="showme" data-id="q2-xenium">
+    <button data-correct>A bin with many EPCAM and KRT8 transcripts and few PTPRC or CD3E ones</button>
+    <button data-nudge="A score is a weighted sum, and two of the weights are negative. What do the PTPRC and CD3E counts do to the sum when they are high too?">A bin with many transcripts of all four genes, more than any other bin</button>
+    <button data-nudge="The loadings of PTPRC and CD3E are large, but negative: each extra transcript of them lowers the score. Which end of PC1 does such a bin land at?">A bin with many PTPRC and CD3E transcripts and few EPCAM or KRT8 ones</button>
+    <button data-nudge="With every count at its gene's mean, every term of the sum is count − mean = 0. Where on PC1 is a score of 0?">A bin with the average count of every gene, the centre of the cloud</button>
+    <div class="answer"><p><b>The epithelial bin.</b> Its EPCAM and KRT8 counts sit above their means and are
+      multiplied by positive loadings; its PTPRC and CD3E counts sit below their means, and below-mean times a negative
+      loading adds to the score too. The immune bin gets the most negative score, the average bin a score of 0 (the
+      centre of the PC plot), and a bin high in all four gets the two halves cancelling. So this PC1 runs from immune to
+      epithelial bins. The signs themselves are arbitrary (Jolliffe &amp; Cadima 2016): another run may flip them all
+      and the immune bins score highest, with the same meaning.</p></div>
+  </div>
+  <p><button class="primary" data-next>Next: explain it</button></p>
+</section>
+
+<section class="step" data-where="terminal">
+  <h2>Explain it</h2>
+  <p>As you turned the axis, the variance along it and the variance across it always summed to 4.88.
+    <b>Why must they, and why does that make the line with the most spread along it also the line the bins lie
+    closest to?</b></p>
+  <details class="hint" data-unlock="90"><summary>Hint 1</summary>
+    <p>Take one bin. Its distance from the centre, its part along the axis and its part across it make a triangle
+      with a right angle. Does turning the axis change the bin's distance from the centre?</p></details>
+  <details class="hint" data-unlock="180"><summary>Hint 2</summary>
+    <p>Pythagoras on each bin: distance² = along² + across². Summed over all bins, the left side does not depend on
+      the axis (it is the total variance, 4.88, times n − 1), so whatever goes along cannot also go across: the most
+      along is the least across. That is this toy's arithmetic. Jolliffe &amp; Cadima (2016) state the result: the
+      first q components give the best q-dimensional fit by least squares (Pearson 1901), with the misses measured
+      at right angles to the line, not vertically as the trend line does.</p></details>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const deg = Math.PI / 180;
+// the toy, exactly as measured in node: seed 7
+const R = board.rng(7), NX = 15, NY = 10, bins = [];
+for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) bins.push({i, j, z: (i - (NX - 1) / 2) / 4.3 + 0.35 * R.gauss()});
+const n = bins.length;
+const mean = f => bins.reduce((s, b) => s + f(b), 0) / n;
+const mz = mean(b => b.z), sz = Math.sqrt(bins.reduce((s, b) => s + (b.z - mz) ** 2, 0) / (n - 1));
+for (const b of bins) { b.z = (b.z - mz) / sz; b.A = 10 + 1.0 * (0.75 * b.z + 0.66 * R.gauss()); b.B = 20 + 2.0 * (0.8 * b.z + 0.6 * R.gauss()); }
+const mA = mean(b => b.A), mB = mean(b => b.B);
+for (const b of bins) { b.a = b.A - mA; b.b = b.B - mB; }
+const vA = bins.reduce((s, b) => s + b.a * b.a, 0) / (n - 1), vB = bins.reduce((s, b) => s + b.b * b.b, 0) / (n - 1);
+const cAB = bins.reduce((s, b) => s + b.a * b.b, 0) / (n - 1), TOT = vA + vB;
+let PC1 = 0.5 * Math.atan2(2 * cAB, vA - vB) / deg; if (PC1 < 0) PC1 += 180;
+const REG = Math.atan(cAB / vA) / deg;
+const along = d => { const c = Math.cos(d * deg), s = Math.sin(d * deg); return bins.reduce((S, b) => S + (b.a * c + b.b * s) ** 2, 0) / (n - 1); };
+const proj = (b, d) => b.a * Math.cos(d * deg) + b.b * Math.sin(d * deg);
+for (const b of bins) { b.s1 = proj(b, PC1); b.s2 = proj(b, PC1 + 90); }
+const f2 = v => board.num(v, 2), pct = v => (100 * v / TOT).toFixed(1) + '%';
+const LINES = [['a', REG], ['b', PC1], ['c', 90]];
+let ANG = 0;
+
+const square = m => w => Math.round(w - m.l - m.r + m.t + m.b);  // equal units on x and y
+const M = {l: 44, r: 14, t: 14, b: 40}, D = [-5.4, 5.4], TICKS = [-4, -2, 0, 2, 4];
+const axesAB = p => p.axes({x: {ticks: TICKS, label: 'gene A, centred →', fmt: v => board.num(v, 0)},
+                             y: {ticks: TICKS, label: '↑ gene B, centred', fmt: v => board.num(v, 0)}});
+const through = (d, r = 9) => [[-r * Math.cos(d * deg), -r * Math.sin(d * deg)], [r * Math.cos(d * deg), r * Math.sin(d * deg)]];
+const binTip = b => [`bin in column **${b.i + 1}**, row **${b.j + 1}**`, `gene A **${f2(b.A)}** · gene B **${f2(b.B)}**`];
+
+board.plot($('plot-setup'), {
+  width: 420, height: square(M), margin: M, x: D, y: D, radius: 10,
+  points: () => bins.map(b => ({x: b.a, y: b.b})),
+  tip: (q, i) => [...binTip(bins[i]), {text: `centred: ${f2(bins[i].a)}, ${f2(bins[i].b)}`, sub: true}],
+  draw(c, p) {
+    axesAB(p);
+    bins.forEach((b, i) => p.mark(b.a, b.b, {r: 3.2, lift: p.hover === i}));
+    c.font = '600 14px system-ui, -apple-system, sans-serif'; c.fillStyle = board.css('--ink');
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const [name, d] of LINES) {
+      p.line(through(d), {token: '--ink-2', width: 1.6, dash: name === 'c' ? [2, 3] : name === 'a' ? [7, 4] : []});
+      const r = 4.9; c.fillText(name, p.X(r * Math.cos(d * deg)) + 11, p.Y(r * Math.sin(d * deg)));
+    }
+    c.font = '600 22px system-ui, sans-serif'; c.fillText('?', p.X(4.6), p.Y(-4.4));
+    c.font = '12.5px system-ui, sans-serif'; c.textAlign = 'right'; c.fillStyle = board.css('--ink-2');
+    c.fillText('which is PC1?', p.X(4.2), p.Y(-4.45));
+  },
+});
+
+const cloud = board.plot($('plot-cloud'), {
+  width: 420, height: square(M), margin: M, x: D, y: D, radius: 10,
+  points: () => bins.map(b => ({x: b.a, y: b.b})),
+  tip: (q, i) => { const b = bins[i], s = proj(b, ANG), t = proj(b, ANG + 90);
+    return [...binTip(b), `along the axis **${f2(s)}** · across **${f2(t)}**`,
+            {text: `${f2(s)}² + ${f2(t)}² = ${f2(s * s + t * t)} = ${f2(b.a)}² + ${f2(b.b)}²`, sub: true}]; },
+  draw(c, p) {
+    axesAB(p);
+    p.line(through(ANG + 90), {token: '--s3', width: 1.5, dash: [5, 4]});
+    const co = Math.cos(ANG * deg), si = Math.sin(ANG * deg);
+    c.strokeStyle = board.css('--muted'); c.lineWidth = 0.8; c.globalAlpha = 0.7; c.beginPath();
+    for (const b of bins) { const s = proj(b, ANG); c.moveTo(p.X(b.a), p.Y(b.b)); c.lineTo(p.X(s * co), p.Y(s * si)); }
+    c.stroke(); c.globalAlpha = 1;
+    p.line(through(ANG), {token: '--s2', width: 2});
+    c.strokeStyle = board.css('--s2'); c.lineWidth = 1.5; c.beginPath();
+    for (const b of bins) { const s = proj(b, ANG), x = p.X(s * co), y = p.Y(s * si); c.moveTo(x - 4 * si, y - 4 * co); c.lineTo(x + 4 * si, y + 4 * co); }
+    c.stroke();
+    bins.forEach((b, i) => p.mark(b.a, b.b, {r: 3.2, lift: p.hover === i}));
+  },
+});
+
+const curve = f => { const pts = []; for (let d = 0; d <= 180; d += 1) pts.push([d, f(d)]); return pts; };
+const ALONG = curve(along), ACROSS = ALONG.map(([d, v]) => [d, TOT - v]);
+const MA = {l: 44, r: 14, t: 14, b: 40};
+const angle = board.plot($('plot-angle'), {
+  width: 420, height: square(MA), margin: MA, x: [0, 180], y: [0, 5.4], snap: 'x', radius: 30,
+  points: () => ALONG.map(([d, v]) => ({x: d, y: v})),
+  tip: (q, i) => [`angle **${i}°**`, {text: `along **${f2(ALONG[i][1])}**`, key: '--s2'}, {text: `across **${f2(ACROSS[i][1])}**`, key: '--s3'},
+                  {text: `sum ${f2(TOT)}`, sub: true}],
+  draw(c, p) {
+    p.axes({x: {ticks: [0, 30, 60, 90, 120, 150, 180], label: 'axis angle (°) →', fmt: v => v + '°'},
+            y: {ticks: [0, 1, 2, 3, 4, 5], label: '↑ variance', fmt: v => String(v)}});
+    p.line([[0, TOT], [180, TOT]], {token: '--muted', width: 1.5, dash: [5, 4]});
+    p.line(ACROSS, {token: '--s3', width: 2});
+    p.line(ALONG, {token: '--s2', width: 2});
+    const k = p.hover ?? Math.round(ANG);
+    c.strokeStyle = board.css('--axis'); c.lineWidth = 1; c.beginPath(); c.moveTo(p.X(k), p.Y(0)); c.lineTo(p.X(k), p.Y(5.4)); c.stroke();
+    p.mark(k, ALONG[k][1], {token: '--s2', r: 4.5, lift: p.hover != null});
+    p.mark(k, ACROSS[k][1], {token: '--s3', r: 4.5, lift: p.hover != null});
+  },
+});
+
+board.plot($('plot-scores'), {
+  width: 420, height: square(M), margin: M, x: D, y: D, radius: 10,
+  points: () => bins.map(b => ({x: b.s1, y: b.s2})),
+  tip: (q, i) => [...binTip(bins[i]), `PC1 score **${f2(bins[i].s1)}** · PC2 score **${f2(bins[i].s2)}**`],
+  draw(c, p) {
+    p.axes({x: {ticks: TICKS, label: `PC1 (${pct(along(PC1))}) →`, fmt: v => board.num(v, 0)},
+            y: {ticks: TICKS, label: `↑ PC2 (${pct(TOT - along(PC1))})`, fmt: v => board.num(v, 0)}});
+    bins.forEach((b, i) => p.mark(b.s1, b.s2, {r: 3.2, lift: p.hover === i}));
+  },
+});
+
+const hex = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+const S1 = bins.map(b => b.s1), LO = Math.min(...S1), HI = Math.max(...S1);
+const MM = {l: 44, r: 14, t: 14, b: 40};
+board.plot($('plot-map'), {
+  width: 420, height: w => Math.round((w - MM.l - MM.r) * NY / NX + MM.t + MM.b), margin: MM, x: [0, NX], y: [NY, 0], radius: 14,
+  points: () => bins.map(b => ({x: b.i + 0.5, y: b.j + 0.5})),
+  tip: (q, i) => [`bin in column **${bins[i].i + 1}**, row **${bins[i].j + 1}**`, `PC1 score **${f2(bins[i].s1)}**`],
+  draw(c, p) {
+    p.axes({x: {ticks: [0, 5, 10, 15], label: 'column →', fmt: v => String(v), grid: false},
+            y: {ticks: [0, 5, 10], label: '↓ row', fmt: v => String(v), grid: false}});
+    const lo = hex(board.css('--seq-lo')), hi = hex(board.css('--seq-hi'));
+    bins.forEach((b, i) => {
+      const t = (b.s1 - LO) / (HI - LO), col = lo.map((v, k) => Math.round(v + t * (hi[k] - v)));
+      const x0 = p.X(b.i), x1 = p.X(b.i + 1), y0 = p.Y(b.j), y1 = p.Y(b.j + 1);
+      c.fillStyle = `rgb(${col})`; c.fillRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
+      if (p.hover === i) { c.strokeStyle = board.css('--ink'); c.lineWidth = 2; c.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2); }
+    });
+  },
+});
+
+board.table($('table-lines'), ['line', 'angle', 'variance along', 'share', 'variance across'],
+  [['a: least-squares line of B on A', REG.toFixed(1) + '°'], ['b: PC1', PC1.toFixed(1) + '°'], ['c: gene B\'s axis', '90.0°']]
+    .map(([nm, a], k) => { const v = along(LINES[k][1]); return [nm, a, f2(v), pct(v), f2(TOT - v)]; }));
+
+function update() {
+  ANG = Number($('ang').value);
+  $('vAng').textContent = ANG + '°';
+  const v = along(ANG);
+  board.text($('r-var'), `At **${ANG}°**: variance along the axis **${f2(v)}** (${pct(v)}) + across it **${f2(TOT - v)}** (${pct(TOT - v)}) = **${f2(TOT)}**, the total, at every angle.`);
+  cloud.render(); angle.render();
+}
+$('ang').addEventListener('input', () => { board.tally('angle', {deg: Number($('ang').value)}); update(); });
+$('s-observe').addEventListener('reveal', update);
+update();
+</script>
+</body>
+</html>

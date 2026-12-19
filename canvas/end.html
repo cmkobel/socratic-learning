@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session end</title>
+<meta name="progress" content="End">
+<meta name="kind" content="source">
+<meta name="source" content="This session's own record: events.jsonl and reviews.json, read when the board opens; nothing is stored in the board.">
+<style>
+  /* Confidence rows: a label, one dot per prediction, and the count. The same rows hold the question in step 1. */
+  .cal { display: grid; grid-template-columns: 7.5em fit-content(24em) auto; justify-content: start;
+         gap: 10px 18px; align-items: center; margin: 8px 0 4px; }
+  .cal .lab { font-size: 14px; }
+  .cal .dots { display: flex; flex-wrap: wrap; gap: 6px; min-height: 18px; }
+  #betRows { margin-bottom: 2px; }
+  figure:has(#betRows) { margin-bottom: 14px; }
+  .cal .num { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .cal .num b { color: var(--ink); font-weight: 600; }
+  .cal .dim { opacity: .45; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; flex: none; position: relative; }
+  .dot.hit { background: var(--s1); box-shadow: 0 0 0 2px var(--surface); }
+  .dot.miss { border: 1.75px solid var(--muted); }
+  .dot.unknown { border: 1.5px dashed var(--muted); font-size: 10.5px; line-height: 13px; text-align: center;
+                 color: var(--ink-2); font-weight: 600; }
+  .dot.hit:hover, .dot.miss:hover, .dot.lift { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .dot::after { content: ""; position: absolute; inset: -4px; }  /* a hit target larger than the mark */
+  .ringkey svg circle { fill: none !important; stroke: var(--muted); stroke-width: 1.6; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 6px 0 14px; }
+  .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .tile .v small { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+  .tile .k { font-size: 12.5px; color: var(--ink-2); }
+  table.boards { border-collapse: collapse; font-size: 13.5px; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+  table.boards th, table.boards td { padding: 4px 16px 4px 0; text-align: left; border-bottom: 1px solid var(--grid);
+                                     vertical-align: top; }
+  table.boards th { font-weight: 600; color: var(--ink-2); }
+  table.boards td.n { text-align: right; }
+  .tablewrap { overflow-x: auto; max-width: 100%; }
+  ul.reviews { list-style: none; padding: 0; margin: 8px 0 12px; max-width: 46em; }
+  ul.reviews li { display: grid; grid-template-columns: 10.5em minmax(0, 1fr); gap: 4px 14px; padding: 7px 0;
+                  border-bottom: 1px solid var(--grid); }
+  ul.reviews .due { font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: 13.5px; }
+  ul.reviews .due b { color: var(--ink); font-weight: 600; }
+  code { font: 13.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--grid); padding: 1px 5px;
+         border-radius: 4px; }
+  #tip { min-width: 12em; max-width: 22em; white-space: normal; }
+  @media (max-width: 560px) {
+    .cal { grid-template-columns: 6em minmax(0, 1fr); }
+    .cal .num { grid-column: 2; margin-top: -6px; }
+    ul.reviews li { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1>Session end</h1>
+
+<section class="step">
+  <p>That was the last question. This board adds up what you did, from the record this session kept, and shows what
+    comes back for review.</p>
+  <h2>A bet first</h2>
+  <p>Each dot below is one prediction you locked in on a board, sorted by how sure you said you were. Which ones were
+    right is still hidden.</p>
+  <figure>
+    <div class="cal" id="betRows" aria-label="Your predictions by confidence, results hidden"></div>
+    <figcaption id="betCaption" data-steady>Each ring is a prediction; the <b>?</b> is whether it was right.</figcaption>
+  </figure>
+  <p><b>Before you look: of the predictions you marked <i>Sure</i>, how many were right?</b>
+    Bet <b>on this board</b>.</p>
+  <div class="predict" data-id="end-sure-bet" data-open>
+    <button data-value="all">All of them</button>
+    <button data-value="most">Most</button>
+    <button data-value="half">About half</button>
+    <button data-value="few">Fewer than half</button>
+  </div>
+</section>
+
+<section class="step">
+  <h2>Your session</h2>
+  <p id="betVerdict" class="feedback"></p>
+  <div class="tiles" id="tiles"></div>
+  <h2>How often each confidence was right</h2>
+  <p>Filled dots were right, rings were wrong; hover a dot for its board. With this few predictions, one dot more or
+    less moves a percentage a lot, so read the counts.</p>
+  <figure>
+    <div class="legend"><span data-key="--s1 dot">right</span> <span data-key="--muted dot" class="ringkey">wrong</span></div>
+    <div class="cal" id="calRows" aria-label="Predictions right by confidence"></div>
+    <div class="tooltip" id="tip" hidden></div>
+    <details class="twin"><summary>Table view</summary><table id="calTable"></table></details>
+  </figure>
+  <h2>Board by board</h2>
+  <p class="muted">The first lock-in on each board counts. A Show me is <i>first try</i>, <i>after a nudge</i> (right on
+    the second go) or <i>missed twice</i> (the answer was shown).</p>
+  <div class="tablewrap"><table class="boards" id="boardTable"></table></div>
+  <p class="muted">Nothing to do on this step: read it, then go on below.</p>
+  <button data-next>The warm-up again</button>
+</section>
+
+<section class="step">
+  <h2>The warm-up again</h2>
+  <p>The statements you judged at the start, before anything was taught. Judge them again now, each with how sure you
+    are. Then each one is settled.</p>
+  <div id="again"></div>
+  <div id="settled" hidden>
+    <p id="againSummary" class="feedback"></p>
+    <div class="tablewrap"><table class="boards" id="againTable"></table></div>
+  </div>
+  <button data-next id="againNext" hidden>Show what comes back for review</button>
+</section>
+
+<section class="step">
+  <h2>What's next</h2>
+  <p>An idea sticks once you pull it back from memory a few times, spread over days. These are the ideas set for
+    review, with the day each one is due.</p>
+  <ul class="reviews" id="reviews"></ul>
+  <p id="howReview"></p>
+  <button data-next>One last question</button>
+</section>
+
+<section class="step" data-where="terminal" data-no-confidence>
+  <p><b>Optional:</b> what surprised you most in this session, and what would you dig into next?</p>
+  <p class="muted">Skip it if you like; the session is complete either way.</p>
+</section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const LEVELS = [['sure', 'Sure'], ['fair', 'Fairly sure'], ['guess', 'Guessing']];
+  const BETS = {all: 'all of them', most: 'most', half: 'about half', few: 'fewer than half'};
+  const isEnd = b => !b || b === board.name || /session-end/.test(b);
+
+  // Read the record. A missing or empty file is an empty session, never an error.
+  async function getText(url) {
+    try { const r = await fetch(url, {cache: 'no-store'}); return r.ok ? await r.text() : ''; } catch { return ''; }
+  }
+  async function titleOf(name) {
+    const html = await getText(`../boards/${encodeURIComponent(name)}`);
+    const t = html && new DOMParser().parseFromString(html, 'text/html').querySelector('title')?.textContent.trim();
+    return t || name.replace(/\.html$/, '').replace(/^\d+-/, '').replace(/-/g, ' ');
+  }
+
+  function summarise(events) {
+    const firstPredict = new Map(), showmes = new Map(), hints = new Set(), order = [];
+    let bet = null;
+    const touch = b => { if (!order.includes(b)) order.push(b); };
+    for (const e of events) {
+      const d = e.data || {}, k = `${e.board}\u0000${d.id}`;
+      if (e.type === 'predict' && e.board === board.name && !bet) bet = d.value;  // the first bet counts
+      if (isEnd(e.board)) continue;
+      if (e.type === 'predict' && !firstPredict.has(k)) { firstPredict.set(k, {...d, board: e.board}); touch(e.board); }
+      if (e.type === 'showme') {
+        if (!showmes.has(k)) { showmes.set(k, {board: e.board, attempts: []}); touch(e.board); }
+        showmes.get(k).attempts.push(d);
+      }
+      if (e.type === 'hint') { hints.add(`${e.board}\u0000${d.hint}`); touch(e.board); }
+    }
+    const predicts = [...firstPredict.values()];
+    const scored = predicts.filter(p => typeof p.correct === 'boolean');
+    const shows = [...showmes.values()].map(s => {
+      const a = s.attempts, first = a[0]?.correct === true;
+      // first try; right on the second go; or two misses, after which the answer was shown
+      const how = first ? 'first' : a.slice(1).some(x => x.correct) ? 'nudge' : a.length > 1 ? 'missed' : 'open';
+      return {board: s.board, how};
+    });
+    // Active time: the gaps between events, with breaks over 20 minutes left out.
+    const ts = events.filter(e => !isEnd(e.board)).map(e => Date.parse(e.t)).filter(Number.isFinite).sort((a, b) => a - b);
+    let active = 0;
+    for (let i = 1; i < ts.length; i++) { const g = ts[i] - ts[i - 1]; if (g <= 20 * 60e3) active += g; }
+    const questions = new Set([...predicts.map(p => p.board), ...shows.map(s => s.board)]);
+    const hintsBy = b => [...hints].filter(h => h.startsWith(b + '\u0000')).length;
+    return {predicts, scored, shows, hints: hints.size, hintsBy, active, questions, order, bet};
+  }
+
+  const fmtTime = ms => {
+    const m = Math.round(ms / 60e3);
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+  };
+  const pct = (k, n) => n ? `${Math.round(100 * k / n)}%` : '';
+
+  // Step 1: the rows with every result hidden (the picture holds the question).
+  function drawBet(S) {
+    const rows = $('betRows');
+    rows.replaceChildren();
+    for (const [c, label] of LEVELS) {
+      const n = S.scored.filter(p => p.confidence === c).length;
+      const dots = el('div', {className: 'dots'});
+      for (let i = 0; i < n; i++) dots.append(el('span', {className: 'dot unknown', textContent: '?'}));
+      const dim = c === 'sure' ? '' : ' dim';
+      rows.append(el('div', {className: 'lab' + dim, textContent: label}), Object.assign(dots, {className: 'dots' + dim}),
+                  el('div', {className: 'num' + dim, innerHTML: n ? `<b>?</b> of ${n} right` : 'none'}));
+    }
+    if (!S.scored.length) $('betCaption').textContent =
+      'No predictions are recorded for this session yet, so there is nothing to add up. You can still bet.';
+  }
+
+  // Step 2: the same rows, filled in.
+  function drawCalibration(S, titles) {
+    const rows = $('calRows'), tip = $('tip'), fig = rows.closest('figure');
+    rows.replaceChildren();
+    const tableRows = [];
+    for (const [c, label] of LEVELS) {
+      const ps = S.scored.filter(p => p.confidence === c), k = ps.filter(p => p.correct).length;
+      const dots = el('div', {className: 'dots'});
+      for (const p of [...ps.filter(p => p.correct), ...ps.filter(p => !p.correct)]) {
+        const d = el('span', {className: 'dot ' + (p.correct ? 'hit' : 'miss'), tabIndex: 0});
+        d.setAttribute('aria-label', `${titles.get(p.board)}: ${p.correct ? 'right' : 'wrong'}, ${label.toLowerCase()}`);
+        d.dataset.tip = JSON.stringify([titles.get(p.board), `${p.correct ? 'Right' : 'Wrong'} · ${label.toLowerCase()}`, p.answer || '']);
+        dots.append(d);
+      }
+      rows.append(el('div', {className: 'lab', textContent: label}), dots,
+                  el('div', {className: 'num', innerHTML: ps.length ? `<b>${k} of ${ps.length}</b> · ${pct(k, ps.length)}` : 'none'}));
+      tableRows.push([label, k, ps.length, ps.length ? pct(k, ps.length) : '—']);
+    }
+    board.table($('calTable'), ['Confidence', 'Right', 'Of', 'Share right'], tableRows);
+    const show = d => {
+      const [t, verdict, answer] = JSON.parse(d.dataset.tip);
+      tip.replaceChildren(el('div', {}, el('b', {textContent: t})), el('div', {textContent: verdict}),
+                          ...(answer ? [el('div', {className: 'sub', textContent: `You picked: ${answer}`})] : []));
+      tip.hidden = false;
+      const f = fig.getBoundingClientRect(), r = d.getBoundingClientRect();
+      // below the dot, so it never covers the counts beside the row
+      tip.style.left = `${Math.max(0, Math.min(f.width - tip.offsetWidth, r.left - f.left - 8))}px`;
+      tip.style.top = `${r.bottom - f.top + 8}px`;
+    };
+    const hide = () => { tip.hidden = true; };
+    rows.addEventListener('pointerover', e => { const d = e.target.closest('.dot[data-tip]'); d ? show(d) : hide(); });
+    rows.addEventListener('pointerleave', hide);
+    rows.addEventListener('focusin', e => { const d = e.target.closest('.dot[data-tip]'); if (d) show(d); });
+    rows.addEventListener('focusout', hide);
+  }
+
+  function drawTotals(S) {
+    const right = S.scored.filter(p => p.correct).length, first = S.shows.filter(s => s.how === 'first').length;
+    const tile = (v, k) => el('div', {className: 'tile'}, el('div', {className: 'v', innerHTML: v}), el('div', {className: 'k', textContent: k}));
+    $('tiles').replaceChildren(
+      tile(String(S.questions.size), 'questions'),
+      tile(S.scored.length ? `${right} <small>of ${S.scored.length}</small>` : '—', 'predictions right'),
+      tile(S.shows.length ? `${first} <small>of ${S.shows.length}</small>` : '—', 'Show me’s right first try'),
+      tile(String(S.hints), 'hints opened'),
+      tile(S.active ? fmtTime(S.active) : '—', 'active time (breaks over 20 min left out)'));
+  }
+
+  function drawBoards(S, titles) {
+    const t = $('boardTable');
+    const boards = S.order.filter(b => S.questions.has(b) || S.hintsBy(b));
+    if (!boards.length) {
+      t.replaceChildren(el('tr', {}, el('td', {textContent: 'No board has a prediction, a Show me or a hint in the record yet.'})));
+      return;
+    }
+    const SURE = Object.fromEntries(LEVELS.map(([c, l]) => [c, l.toLowerCase()]));
+    const HOW = {first: 'first try', nudge: 'after a nudge', missed: 'missed twice', open: 'not finished'};
+    const head = el('tr', {}, ...['Board', 'Prediction', 'Show me', 'Hints opened'].map(h => el('th', {textContent: h})));
+    t.replaceChildren(head, ...boards.map(b => {
+      const ps = S.predicts.filter(p => p.board === b).map(p =>
+        typeof p.correct === 'boolean' ? `${p.correct ? '✓' : '✗'} ${SURE[p.confidence] || ''}` : `open · ${SURE[p.confidence] || ''}`);
+      const ss = S.shows.filter(s => s.board === b).map(s => HOW[s.how]);
+      return el('tr', {}, el('td', {textContent: titles.get(b)}), el('td', {textContent: ps.join('; ') || '—'}),
+                el('td', {textContent: ss.join('; ') || '—'}), el('td', {className: 'n', textContent: String(S.hintsBy(b))}));
+    }));
+  }
+
+  // One plain sentence: the bet beside what the Sure row shows.
+  function sayBet(S, bet) {
+    const ps = S.scored.filter(p => p.confidence === 'sure'), n = ps.length, k = ps.filter(p => p.correct).length;
+    const p = $('betVerdict');
+    if (!bet) { p.textContent = ''; p.hidden = true; return; }
+    p.hidden = false;
+    if (!n) { p.textContent = `You bet "${BETS[bet]}". You marked no prediction Sure this session, so there is nothing to hold the bet against.`; return; }
+    const r = k / n, actual = k === n ? 'all' : r > 0.6 ? 'most' : r >= 0.4 ? 'half' : 'few';
+    const rank = {all: 3, most: 2, half: 1, few: 0};
+    const fact = `Of your ${n} Sure predictions, ${k} ${k === 1 ? 'was' : 'were'} right (${pct(k, n)}).`;
+    p.textContent = `You bet "${BETS[bet]}". ${fact} ` + (actual === bet
+      ? 'Your bet was right: you know how far your Sure can be trusted.'
+      : rank[bet] > rank[actual]
+        ? 'Sure was right less often than you expected. A confident miss is the most useful kind: it is the one most worth going back to.'
+        : 'Sure was right more often than you expected: you know more than you give yourself credit for.');
+  }
+
+  function sessionName() {
+    try { return parent !== window ? parent.document.getElementById('session')?.textContent.trim() || '' : ''; } catch { return ''; }
+  }
+
+  function drawReviews(R) {
+    const ul = $('reviews');
+    const items = (R && Array.isArray(R.items) ? R.items : []).filter(i => i && i.idea && !i.retired)
+      .sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')));
+    if (!items.length) {
+      ul.replaceChildren(el('li', {}, el('span', {className: 'due', textContent: '—'}),
+        el('span', {textContent: 'No review list for this session yet. Claude writes it as the session closes; it shows here once it exists.'})));
+    } else {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      ul.replaceChildren(...items.map(i => {
+        const d = /^\d{4}-\d{2}-\d{2}$/.test(i.due || '') ? new Date(i.due + 'T00:00:00') : null;
+        const days = d ? Math.round((d - today) / 864e5) : null;
+        const when = days === null ? '' : days < 0 ? 'overdue' : days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+        const date = d ? d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}) : 'no date';
+        const due = el('span', {className: 'due'}, el('b', {textContent: date}), when ? ` · ${when}` : '');
+        return el('li', {}, due, el('span', {textContent: i.idea}));   // never i.why: it records past errors
+      }));
+    }
+    const name = sessionName(), topic = R?.topic;
+    const cmd = el('code', {textContent: name ? `/socratic review ${name}` : '/socratic review'});
+    $('howReview').replaceChildren(
+      'How review works: Claude Code shows what is due when it starts. Type ', cmd,
+      name || !topic ? '' : ` (for ${topic})`,
+      ' for a 5-minute rematch. A hit pushes an item’s next review out (1 day, 1 week, 1 month), and the third hit in a',
+      ' row takes it off the list; a miss brings it back to tomorrow.');
+  }
+
+  // The warm-up again: the statements judged before anything was taught, judged once more, then settled. Uncorrected
+  // confident errors are the ones that come back a week later (Butler, Fazio & Marsh 2011), and before 2026-12-13 a
+  // warm-up statement no question happened to cover was never settled at all. The first warm-up of the session counts.
+  const TF = {true: 'True', false: 'False'}, SURE = Object.fromEntries(LEVELS.map(([c, l]) => [c, l.toLowerCase()]));
+  function warmupOf(events) {
+    const e = events.find(e => e.type === 'beliefs' && !isEnd(e.board) && Array.isArray(e.data?.beliefs));
+    return e ? e.data.beliefs.filter(b => b && typeof b.text === 'string' && b.text) : [];
+  }
+  function drawAgain(W) {
+    const box = $('again');
+    if (!W.length) {
+      box.replaceChildren(el('p', {className: 'muted', textContent: 'No warm-up is in this session’s record, so there is nothing to judge again.'}));
+      $('againNext').hidden = false;
+      return;
+    }
+    const keyed = W.every(b => b.truth === 'true' || b.truth === 'false');
+    const ol = el('ol', {className: 'beliefs'});
+    ol.dataset.id = 'warmup-again';
+    ol.setAttribute('data-stay', '');  // the Next button below moves on, once the table is read
+    if (!keyed) ol.setAttribute('data-open', '');
+    for (const b of W) {
+      const li = el('li', {textContent: b.text});
+      if (keyed) li.dataset.truth = b.truth;
+      ol.append(li);
+    }
+    box.replaceChildren(ol);
+    ol.addEventListener('commit', e => settle(W, e.detail, keyed));
+    board.mount(box);
+  }
+  function settle(W, now, keyed) {
+    const said = b => (b?.answer ? `${TF[b.answer] ?? b.answer}${b.confidence ? ` (${SURE[b.confidence]})` : ''}` : '—');
+    const mark = (b, truth) => (keyed && b?.answer ? (b.answer === truth ? '✓ ' : '✗ ') : '');
+    const head = ['', 'Statement', 'At the start', 'Now', ...(keyed ? ['The answer'] : [])];
+    const rows = W.map((b, i) => el('tr', {},
+      el('td', {className: 'n', textContent: String(i + 1)}), el('td', {textContent: b.text}),
+      el('td', {textContent: mark(b, b.truth) + said(b)}), el('td', {textContent: mark(now[i], b.truth) + said(now[i])}),
+      ...(keyed ? [el('td', {}, el('b', {textContent: TF[b.truth]}))] : [])));
+    $('againTable').replaceChildren(el('tr', {}, ...head.map(h => el('th', {textContent: h}))), ...rows);
+    const n = W.length, list = is => is.map(i => i + 1).join(', ');
+    if (!keyed) {
+      $('againSummary').textContent = 'This warm-up has no answer key in the record, so your two answers stand side by side. '
+        + 'Ask in the chat below about any statement you are unsure of.';
+    } else {
+      const right0 = W.filter(b => b.answer === b.truth).length, right1 = W.filter((b, i) => now[i]?.answer === b.truth).length;
+      const sureWrong = W.map((b, i) => i).filter(i => W[i].confidence === 'sure' && W[i].answer !== W[i].truth);
+      const fixed = sureWrong.filter(i => now[i]?.answer === W[i].truth).length;
+      const still = W.map((b, i) => i).filter(i => now[i]?.answer !== W[i].truth);
+      $('againSummary').textContent = `At the start, ${right0} of ${n} ${right0 === 1 ? 'was' : 'were'} right; now ${right1} of ${n}.`
+        + (sureWrong.length ? ` You were sure of ${sureWrong.length} that ${sureWrong.length === 1 ? 'was' : 'were'} wrong at the start;`
+          + ` ${fixed} of ${sureWrong.length} ${fixed === 1 ? 'is' : 'are'} right now.` : '')
+        + (still.length ? ` Still wrong: statement${still.length > 1 ? 's' : ''} ${list(still)}. Claude adds `
+          + `${still.length > 1 ? 'each' : 'it'} to your review list.` : ' Every statement is settled.');
+    }
+    $('settled').hidden = false;
+    $('againNext').hidden = false;
+  }
+
+  const records = async () => {
+    const ev = await getText('../events.jsonl');
+    return ev.split('\n').map(l => { try { return l.trim() ? JSON.parse(l) : null; } catch { return null; } })
+      .filter(e => e && typeof e === 'object');
+  };
+  const reviews = async () => { try { return JSON.parse(await getText('../reviews.json') || 'null'); } catch { return null; } };
+  async function load() {
+    const [events, R] = await Promise.all([records(), reviews()]);
+    const S = summarise(events);
+    const names = [...new Set([...S.order, ...S.predicts.map(p => p.board)])];
+    const titles = new Map(await Promise.all(names.map(async n => [n, await titleOf(n)])));
+    return {S, R, titles, W: warmupOf(events)};
+  }
+
+  const ready = load();
+  // board.mount must follow the page's own replay, which runs on the window's DOMContentLoaded.
+  const loaded = new Promise(r => (document.readyState === 'loading' ? addEventListener('DOMContentLoaded', () => r()) : r()));
+  ready.then(async ({S, R, titles, W}) => {
+    drawBet(S); drawTotals(S); drawCalibration(S, titles); drawBoards(S, titles); drawReviews(R);
+    if (S.bet) sayBet(S, S.bet);  // after a reload, the first bet already locked in counts
+    await loaded;
+    drawAgain(W);
+  });
+  document.querySelector('div.predict').addEventListener('commit', e => {
+    ready.then(({S}) => sayBet(S, S.bet || e.detail.value));
+  });
+  // Read the review list again when its step appears: Claude may have added the warm-up statements still wrong, and
+  // the viewer may name the session only after this board loads.
+  document.querySelectorAll('section.step')[3].addEventListener('reveal', async () => drawReviews(await reviews()));
+})();
+</script>
+</main>
+</body>
+</html>

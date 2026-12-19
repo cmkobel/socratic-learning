@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Spaced review: what is due, and what a rematch changes.
+
+Each session keeps $SOCRATIC_HOME/<name>/reviews.json (git-ignored: it records the learner):
+
+    {"topic": "…", "items": [{"id": "suppression", "kind": "objective|error", "idea": "…", "why": "…",
+                              "interval": 1, "due": "2026-11-26", "log": []}]}
+
+    socratic-review due            # what is due today, every session
+    socratic-review due --hook     # the same as SessionStart hook JSON (silent when nothing is due)
+    socratic-review due --daily    # silent if it already spoke today (with --hook or alone): a notice, not a nag
+    socratic-review list <session> # every item with its next date, retired items last
+    socratic-review score <session> <board>   # the board's recall, predict and Show me results per item
+    socratic-review mark <session> <item> hit|miss [--confidence sure|fair|guess]
+
+$SOCRATIC_HOME defaults to ~/socratic-sessions; $SOCRATIC_TODAY (YYYY-MM-DD) stands in for today, for testing.
+
+A hit moves an item one rung up the ladder (1 day, 1 week, 1 month); a hit on a guess stays on its rung, since a
+lucky guess is not recall; a miss goes back to tomorrow. The third hit in a row, each on its own day, retires the
+item: recalled on three separate days, spread over a month (successive relearning, Rawson & Dunlosky 2011). A hit on
+a guess neither counts nor breaks the run. A review board names each recall, predict and Show me with `data-id`
+starting with its item's id (`flight-time`, `flight-time-2`), which `score` reads from events.jsonl.
+"""
+import argparse
+import json
+import os
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+SESSIONS = Path(os.environ.get("SOCRATIC_HOME") or Path.home() / "socratic-sessions")
+NOTICED = SESSIONS / ".review-noticed"  # the last day `due --daily` spoke
+LADDER = [1, 7, 30]
+RETIRE_AFTER = 3  # hits in a row, each on its own day
+
+
+def load(session):
+    path = SESSIONS / session / "reviews.json"
+    return path, json.loads(path.read_text())
+
+
+def due_items(today):
+    for path in sorted(SESSIONS.glob("*/reviews.json")):
+        if path.parent.name == "qa":
+            continue
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        items = [i for i in data.get("items", []) if not i.get("retired") and (i.get("due") or "9999") <= today]
+        if items:
+            yield path.parent.name, data.get("topic", path.parent.name), sorted(items, key=lambda i: i["due"])
+
+
+def cmd_due(args):
+    today = args.today or os.environ.get("SOCRATIC_TODAY") or date.today().isoformat()
+    lines = []
+    for session, topic, items in due_items(today):
+        late = [i for i in items if i["due"] < today]
+        ids = ", ".join(i["id"] for i in items)
+        lines.append(f"{topic}: {len(items)} due ({ids})" + (f", {len(late)} overdue" if late else "")
+                     + f". Type /socratic review {session}")
+    if not lines:
+        return
+    if args.daily:
+        # Every startup, resume and /clear runs the hook; the notice shows once a day, the first time.
+        try:
+            if NOTICED.read_text().strip() == today:
+                return
+        except OSError:
+            pass
+        try:
+            NOTICED.write_text(today + "\n")
+        except OSError:
+            pass  # an unwritable $SOCRATIC_HOME says it every time rather than never
+    text = "Spaced review due today. " + " · ".join(lines)
+    if args.hook:
+        context = (text + "\nOffer the review before anything else. Its board waits in "
+                   "$SOCRATIC_HOME/<session>/queued/ if one was built ahead; the protocol is in the socratic skill "
+                   "(reference/review.md).")
+        print(json.dumps({"systemMessage": text,
+                          "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}))
+    else:
+        print(text)
+
+
+def streak(log):
+    """Hits in a row at the end of the log, one per day; a hit on a guess neither counts nor breaks the run."""
+    days = set()
+    for entry in reversed(log):
+        if entry.get("result") != "hit":
+            break
+        if entry.get("confidence") != "guess":
+            days.add(entry.get("date"))
+    return len(days)
+
+
+def cmd_list(args):
+    _, data = load(args.session)
+    live = [i for i in data["items"] if not i.get("retired")]
+    for i in sorted(live, key=lambda i: i.get("due") or "9999") + [i for i in data["items"] if i.get("retired")]:
+        last = i["log"][-1] if i["log"] else None
+        when = f'retired {i["retired"]}' if i.get("retired") else f'{i.get("due")}  every {i["interval"]:>3} d'
+        print(f'{when:<22}  {i["id"]:<18} {i.get("kind", ""):<9}'
+              + (f'  last: {last["result"]} ({last.get("confidence") or "-"}, {last["date"]})' if last else ""))
+
+
+def cmd_score(args):
+    _, data = load(args.session)
+    ids = sorted((i["id"] for i in data["items"]), key=len, reverse=True)
+    events = SESSIONS / args.session / "events.jsonl"
+    first = {}
+    for line in events.read_text().splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("board") != args.board or e.get("type") not in ("recall", "predict", "showme"):
+            continue
+        d = e.get("data", {})
+        key = (e["type"], d.get("id", ""))
+        if key in first:
+            continue  # the first commitment counts (a reload can re-lock a predict)
+        first[key] = d
+    if not first:
+        print(f"no recall, predict or Show me events from {args.board}")
+    for (kind, eid), d in first.items():
+        item = next((i for i in ids if eid == i or eid.startswith(i + "-")), "?")
+        if kind == "recall":  # the learner's own score of a written answer: judge the answer yourself too
+            self = d.get("self") or "-"
+            mark = {"got": "hit ", "missed": "miss"}.get(self, "judge")
+            how = f'says {self}, {d.get("confidence") or "could not recall"}'
+            if isinstance(d.get("units"), list) and d.get("of"):  # the idea units the learner ticked
+                how += f', ideas {",".join(map(str, d["units"])) or "none"} of {d["of"]}'
+        else:
+            mark = "hit " if d.get("correct") else "miss"
+            how = (("first try" if d.get("attempt", 1) == 1 else f"attempt {d.get('attempt')}") if kind == "showme"
+                   else d.get("confidence", "-"))
+        print(f'{item:<18} {kind:<8} {eid:<20} {mark}  {how}  ({d.get("answer", "")[:60]})')
+
+
+def cmd_mark(args):
+    path, data = load(args.session)
+    item = next((i for i in data["items"] if i["id"] == args.item), None)
+    if item is None:
+        sys.exit(f"no item {args.item!r} in {path}; items: {', '.join(i['id'] for i in data['items'])}")
+    if item.get("retired"):
+        sys.exit(f'{item["id"]} retired on {item["retired"]}; nothing to mark')
+    # The highest rung at or below the item's interval (an item from before 2026-12-13 may sit at 90 or 180 days).
+    interval = item.get("interval") if isinstance(item.get("interval"), int) else 1
+    rung = max([r for r, days in enumerate(LADDER) if days <= interval] or [0])
+    if args.result == "miss":
+        rung = 0
+    elif args.confidence != "guess":
+        rung = min(rung + 1, len(LADDER) - 1)
+    today = date.fromisoformat(os.environ["SOCRATIC_TODAY"]) if os.environ.get("SOCRATIC_TODAY") else date.today()
+    item["interval"] = LADDER[rung]
+    item["log"].append({"date": today.isoformat(), "result": args.result, "confidence": args.confidence})
+    if streak(item["log"]) >= RETIRE_AFTER:
+        item["retired"] = today.isoformat()
+        item["due"] = None
+        message = f'{item["id"]}: hit, {RETIRE_AFTER} in a row on separate days → retired'
+    else:
+        item["due"] = (today + timedelta(days=item["interval"])).isoformat()
+        message = f'{item["id"]}: {args.result} → next review {item["due"]} (every {item["interval"]} d)'
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    print(message)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("due"); p.add_argument("--hook", action="store_true")
+    p.add_argument("--daily", action="store_true", help="say it once a day only")
+    p.add_argument("--today", help="YYYY-MM-DD, for testing"); p.set_defaults(f=cmd_due)
+    p = sub.add_parser("list"); p.add_argument("session"); p.set_defaults(f=cmd_list)
+    p = sub.add_parser("score"); p.add_argument("session"); p.add_argument("board"); p.set_defaults(f=cmd_score)
+    p = sub.add_parser("mark"); p.add_argument("session"); p.add_argument("item")
+    p.add_argument("result", choices=["hit", "miss"])
+    p.add_argument("--confidence", choices=["sure", "fair", "guess"]); p.set_defaults(f=cmd_mark)
+    args = ap.parse_args()
+    args.f(args)
+
+
+if __name__ == "__main__":
+    main()

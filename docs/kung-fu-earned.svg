@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" width="900" height="300" role="img" aria-labelledby="t d">
+  <title id="t">I know kung fu, earned</title>
+  <desc id="d">Four steps from left to right: decide (a chair), bet (a card with a question mark and a confidence), spar (two figures sparring, with a loop back to the bet after a miss), and only then "I know kung fu" (a check mark). Below, struck out: the passive upload, a screen with a play button, because watching feels like knowing but is not evidence.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .ink { stroke: #1f2328; } .inkf { fill: #1f2328; }
+    .mut { stroke: #656d76; } .mutf { fill: #656d76; }
+    .acc { stroke: #0969da; } .accf { fill: #0969da; }
+    .ok { stroke: #1a7f37; } .okf { fill: #1a7f37; }
+    .bad { stroke: #cf222e; } .badf { fill: #cf222e; }
+    .on { fill: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .ink { stroke: #e6edf3; } .inkf { fill: #e6edf3; }
+      .mut { stroke: #9198a1; } .mutf { fill: #9198a1; }
+      .acc { stroke: #4493f8; } .accf { fill: #4493f8; }
+      .ok { stroke: #3fb950; } .okf { fill: #3fb950; }
+      .bad { stroke: #f85149; } .badf { fill: #f85149; }
+      .on { fill: #0d1117; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="mutf"/>
+    </marker>
+    <marker id="arrow-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" class="accf"/>
+    </marker>
+  </defs>
+
+  <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 1. the chair -->
+    <g class="ink">
+      <path d="M90 38 V100 H138"/>
+      <path d="M92 100 V130 M134 100 V130"/>
+      <path d="M90 74 H128 V100"/>
+    </g>
+    <!-- 2. the bet: a card with a question mark -->
+    <rect x="305" y="40" width="70" height="58" rx="8" class="ink"/>
+    <!-- 3. sparring -->
+    <g class="ink">
+      <circle cx="540" cy="52" r="9"/>
+      <path d="M540 61 V96 M540 96 L528 128 M540 96 L552 128 M540 72 L564 67 M540 76 L552 86"/>
+      <circle cx="604" cy="52" r="9"/>
+      <path d="M604 61 V96 M604 96 L592 128 M604 96 L616 128 M604 72 L584 63 M604 76 L616 88"/>
+    </g>
+    <!-- 4. earned -->
+    <circle cx="790" cy="84" r="34" class="ok"/>
+    <path d="M773 85 L786 98 L809 71" class="ok" stroke-width="4"/>
+
+    <!-- the path -->
+    <path d="M172 84 H282" class="mut" stroke-width="2" marker-end="url(#arrow)"/>
+    <path d="M398 84 H508" class="mut" stroke-width="2" marker-end="url(#arrow)"/>
+    <path d="M636 84 H738" class="mut" stroke-width="2" marker-end="url(#arrow)"/>
+    <!-- a miss loops back to the bet -->
+    <path d="M552 34 C 522 4, 384 4, 354 32" class="acc" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow-acc)"/>
+  </g>
+
+  <!-- the card's question mark and the confidence -->
+  <text x="340" y="82" text-anchor="middle" font-size="34" font-weight="700" class="inkf">?</text>
+  <g font-size="10">
+    <rect x="282" y="108" width="36" height="16" rx="8" fill="none" stroke-width="1.5" class="mut"/>
+    <text x="300" y="119.5" text-anchor="middle" class="mutf">guess</text>
+    <rect x="322" y="108" width="36" height="16" rx="8" fill="none" stroke-width="1.5" class="mut"/>
+    <text x="340" y="119.5" text-anchor="middle" class="mutf">fair</text>
+    <rect x="362" y="108" width="36" height="16" rx="8" class="accf"/>
+    <text x="380" y="119.5" text-anchor="middle" class="on">sure</text>
+  </g>
+  <text x="453" y="36" text-anchor="middle" font-size="11" class="accf">a miss: rebuild, bet again</text>
+
+  <!-- titles and captions -->
+  <g text-anchor="middle">
+    <g font-size="15" font-weight="700" class="inkf">
+      <text x="114" y="162">Decide</text>
+      <text x="340" y="162">Bet</text>
+      <text x="572" y="162">Spar</text>
+      <text x="790" y="162">“I know kung fu.”</text>
+    </g>
+    <g font-size="12" class="mutf">
+      <text x="114" y="182">the chair: the first challenge</text>
+      <text x="114" y="198">is on screen within minutes</text>
+      <text x="340" y="182">commit a prediction and a</text>
+      <text x="340" y="198">confidence before any reveal</text>
+      <text x="572" y="182">Show me: apply it to a new case;</text>
+      <text x="572" y="198">a miss is worked from, not hidden</text>
+      <text x="790" y="182">claimed only after a</text>
+      <text x="790" y="198">correct transfer</text>
+    </g>
+  </g>
+
+  <!-- dropped: the passive upload -->
+  <path d="M40 222 H860" fill="none" stroke-width="1" stroke-dasharray="3 5" class="mut"/>
+  <g fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="62" y="240" width="48" height="36" rx="5" class="mut"/>
+    <path d="M80 250 L95 258 L80 266 z" class="mut"/>
+    <path d="M56 236 L116 280 M116 236 L56 280" class="bad" stroke-width="3"/>
+  </g>
+  <text x="134" y="254" font-size="13" font-weight="700" class="inkf">Dropped: the upload.</text>
+  <text x="134" y="272" font-size="12" class="mutf">Watching an animation feels like knowing, without the substance, so watching never counts as evidence.</text>
+</svg>

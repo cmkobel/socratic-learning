@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// Test boards headless, with no canvas server, inside Claude Code's sandbox (canvas/harness.js says how).
+//
+//   socratic-selftest BOARD.html... [--width 800,1400] [--shot FILE.png] [--run SCRIPT.js] [--jobs 4]
+//
+// Default: board.selftest() reveals every step, works every control and sweeps every slider, at widths 800 and 1400.
+// 800 is the board beside the chat, docked in a 1280 px window (2026-12-11; 900 before the chat).
+// One JSON line per board and width: {board, width, pass, layout, pageErrors, boardErrors, unrouted, events}, and at
+// the first width `restore`: a learner commits everything on the board, the board is opened again with those events
+// (as a reload serves it), and every difference between the two is listed (canvas/harness.js, restoreCheck).
+// A board passes with all its lists empty. boardErrors are the board's `error` events (contract errors, failed
+// loads) other than the layout errors; unrouted are requests that left the canvas, which a self-contained board never
+// makes. --shot saves a full-page screenshot after the selftest (FILE-800.png, FILE-1400.png for two widths).
+//
+// --run SCRIPT.js drives the board instead of the selftest. SCRIPT exports `async (page, {events, width}) => result`,
+// with `page` a Playwright page; the line carries the result and every event, and fails on any error.
+// Exit 0 when every run passes, 1 when one fails, 2 on a usage or setup error.
+'use strict';
+const path = require('path'), os = require('os');
+const {openBoard, restoreCheck, setupSettled, SetupError} = require('../canvas/harness.js');
+
+const USAGE = 'usage: socratic-selftest BOARD.html... [--width 800,1400] [--shot FILE.png] [--run SCRIPT.js] [--jobs 4]';
+const TIMEOUT_MS = 300_000;
+
+function parse(argv) {
+  const o = {boards: [], widths: [800, 1400], shot: null, run: null, jobs: Math.max(1, Math.min(4, os.cpus().length - 1))};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i], value = () => argv[++i] ?? fail(`${a} needs a value`);
+    if (a === '--width') o.widths = value().split(',').map(Number);
+    else if (a === '--shot') o.shot = value();
+    else if (a === '--run') o.run = path.resolve(value());
+    else if (a === '--jobs') o.jobs = Number(value());
+    else if (a === '-h' || a === '--help') { console.log(USAGE); process.exit(0); }
+    else if (a.startsWith('--')) fail(`unknown option ${a}`);
+    else if (/^\d+$/.test(a)) fail(`a width is given as --width ${a}`);
+    else o.boards.push(a);
+  }
+  if (!o.boards.length) fail('no board given');
+  if (o.widths.some(w => !(w > 0)) || !(o.jobs > 0)) fail('widths and jobs are positive numbers');
+  if (o.shot && o.boards.length > 1) fail('--shot takes one board');
+  return o;
+}
+
+function fail(message) { console.error(`${message}\n${USAGE}`); process.exit(2); }
+
+function shotFile(shot, width, widths) {
+  if (widths.length === 1) return shot;
+  const {dir, name, ext} = path.parse(shot);
+  return path.join(dir, `${name}-${width}${ext || '.png'}`);
+}
+
+async function test(file, width, o) {
+  const b = await openBoard(file, {width});
+  try {
+    const rel = path.relative(process.cwd(), path.resolve(file));
+    const out = {board: rel.startsWith('..') ? path.resolve(file) : rel, width};
+    if (o.run) {
+      out.result = await require(o.run)(b.page, {events: b.events, width});
+      Object.assign(out, b.problems(), {events: b.events});
+    } else {
+      const layout = await b.page.evaluate(() => board.selftest());
+      const p = b.problems();
+      Object.assign(out, {layout, ...p, boardErrors: p.boardErrors.filter(m => !layout.includes(m)), events: b.events.length});
+      if (o.shot) await b.page.screenshot({path: shotFile(o.shot, width, o.widths), fullPage: true});
+      if (width === o.widths[0]) out.restore = await restoreCheck(file, {width});
+    }
+    out.pass = !['layout', 'pageErrors', 'boardErrors', 'unrouted', 'restore'].some(k => out[k]?.length);
+    const {board, pass, ...rest} = out;
+    return {board, width, pass, ...rest};
+  } finally {
+    await b.close();
+  }
+}
+
+function withTimeout(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no result in ${ms / 1000} s`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+(async () => {
+  const o = parse(process.argv.slice(2));
+  const queue = o.boards.flatMap(file => o.widths.map(width => [file, width]));
+  let failed = 0;
+  async function worker() {
+    for (let job; (job = queue.shift());) {
+      const [file, width] = job;
+      let line;
+      try { line = await withTimeout(test(file, width, o), TIMEOUT_MS); }
+      catch (e) {
+        if (e instanceof SetupError) { console.error(e.message); process.exit(2); }
+        line = {board: file, width, pass: false, error: String(e.message || e).split('\n')[0]};
+      }
+      if (!line.pass) failed++;
+      console.log(JSON.stringify(line));
+    }
+  }
+  const runs = queue.length;
+  await setupSettled();  // a browser download the canvas started: waited for once, outside each run's timeout
+  await Promise.all(Array.from({length: Math.min(o.jobs, runs)}, worker));
+  if (runs > 1) console.error(`${runs - failed} of ${runs} runs pass`);
+  process.exit(failed ? 1 : 0);
+})();
