@@ -85,15 +85,16 @@ def reload_on_change():
             os.execv(sys.executable, [sys.executable, str(SELF), *sys.argv[1:]])
 
 
-def inject(html, past=None):
+def inject(html, past=None, src="/board.js", before=""):
     """A board with board.js injected first thing in its <head>, so every board gets the same helpers. The
     headless selftest serves boards through this too (`--render`), so a tested board is the board served.
     `past` (the board's own events, from `past_events`) goes in ahead of board.js as JSON, so a board loaded again
     shows what the learner did on it from its first paint, with no fetch to wait for. `<` is escaped, so no
-    text the learner typed can end the script element."""
+    text the learner typed can end the script element. The static demo (canvas/demo.py) gives board.js's path
+    relative to the board, and `before`: its stand-in for the server, ahead of board.js."""
     m = HEAD.search(html) or DOCTYPE.search(html)
     i = m.end() if m else 0
-    tag = '<script src="/board.js"></script>'
+    tag = before + f'<script src="{src}"></script>'
     if past is not None:
         data = json.dumps(past).replace("<", "\\u003c")
         tag = f'<script type="application/json" id="board-past">{data}</script>' + tag

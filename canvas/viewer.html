@@ -106,7 +106,12 @@ const KINDS = {
   prompt: ['Prompt', 'no data on this board'],
 };
 
+// A static copy, the demo on GitHub Pages (canvas/demo.py), has no server: its board list is in the page, and the
+// viewer sends nothing.
+const STATIC = (() => { try { return JSON.parse($('static-session')?.textContent || 'null'); } catch { return null; } })();
+
 function log(board, type) {
+  if (STATIC) return;
   fetch('/event', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({board, type}),
@@ -117,7 +122,7 @@ function frameFor(b) {
   let f = frames.get(b.name);
   if (!f) {
     f = document.createElement('iframe');
-    f.src = `/s/boards/${encodeURIComponent(b.name)}`;
+    f.src = `s/boards/${encodeURIComponent(b.name)}`;  // relative: the demo is served under a path
     f.title = b.title;
     $('stage').append(f);
     frames.set(b.name, f);
@@ -360,10 +365,18 @@ function note() {
   n.onclick = () => show(boards.findIndex(b => b.name === target.board));
 }
 
-setInterval(() => {
-  if (stream.readyState === EventSource.CLOSED || Date.now() - heard > 40000) connect();
-}, 5000);
-connect();
+if (STATIC) {
+  // The demo opens on its first board (the session's intro), not its newest; a link or a reload keeps its own.
+  if (!boardInHash() && STATIC.boards.length) history.replaceState(null, '', hashOf(STATIC.boards[0].name));
+  $('link').hidden = true;
+  update(STATIC);
+  $('status').title = STATIC.note || '';
+} else {
+  setInterval(() => {
+    if (stream.readyState === EventSource.CLOSED || Date.now() - heard > 40000) connect();
+  }, 5000);
+  connect();
+}
 </script>
 </body>
 </html>

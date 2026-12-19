@@ -1,0 +1,28 @@
+# The static demo on GitHub Pages: canvas/demo.py builds the example sessions' boards into a site that needs no server
+# and no Claude. GitHub is a push mirror of GitLab, so a push to main there lands here and rebuilds it.
+name: Demo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 canvas/demo.py _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5

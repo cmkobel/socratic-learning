@@ -5,10 +5,10 @@
 **A Claude Code and OpenCode plugin for learning a scientific topic fast: a Socratic quiz in the terminal,
 beside a live canvas of interactive boards in your browser, with spaced reviews afterwards.**
 
-<img src="docs/board-predict.png" width="640" alt="A board: a scatter of 150 points with three candidate lines, a, b and c; the learner has picked line b as PC1 and said fairly sure, and has yet to lock in the prediction">
+<a href="https://cmkobel.github.io/socratic-learning/"><img src="docs/board-predict.png" width="640" alt="A board: a scatter of 150 points with three candidate lines, a, b and c; the learner has picked line b as PC1 and said fairly sure, and has yet to lock in the prediction"></a>
 
 *A board from the [PCA example](examples/pca): bet on which line is PC1 and say how sure you are. Only then
-does the board show you.*
+does the board show you.* **[Try its boards in your browser](https://cmkobel.github.io/socratic-learning/)**, nothing to install.
 
 On a board you recall earlier ideas from memory, commit a prediction with a confidence, open hints that unlock
 on a clock, and answer a transfer problem. Every action lands in a file Claude reads, so the next question
@@ -96,7 +96,8 @@ Everything runs on your machine, and the plugin's own code sends nothing anywher
 - `skills/socratic/`: the skill and its rules (`reference/`), `agents/board-builder.md`: the brief every board
   is built against, `hooks/`: the review notice at startup, `bin/`: the canvas, test and review commands
 - `canvas/`: the server, the viewer and `board.js` (components for predictions, hints, Show me challenges,
-  charts and a sketch pad; a layout lint and a headless self-test)
+  charts and a sketch pad; a layout lint and a headless self-test), and `demo.py`, which builds the examples into
+  the [static demo](https://cmkobel.github.io/socratic-learning/)
 - `examples/pca/`: one whole session, eight questions on PCA from the intro board to the end board, built under
   today's rules (its learner simulated). Browse it with `python3 canvas/server.py examples/pca`, then open
   <http://127.0.0.1:8642>.

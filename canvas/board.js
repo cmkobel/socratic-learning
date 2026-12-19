@@ -404,13 +404,16 @@
   const ending = el('div', {className: 'board-end', hidden: true},
                     el('p', {textContent: 'End of this board. Take as long as you like: you decide when to move on.'}),
                     ...copier, onward);
-  // The session's last board (<meta name="progress" content="End">) has nothing being prepared after it.
-  const last = document.querySelector('meta[name="progress"]')?.content === 'End';
+  // The session's last board (<meta name="progress" content="End">) has nothing being prepared after it. Read when the
+  // label is set, not here: board.js runs first thing in <head>, before the meta is parsed (the end board said "being
+  // prepared…" in every session until 2026-12-19).
   const ready = on => {
+    const last = document.querySelector('meta[name="progress"]')?.content === 'End';
     onward.disabled = !on;
     onward.textContent = on ? 'Next board →' : last ? 'The session is complete' : 'Next board: being prepared…';
   };
   ready(false);
+  document.addEventListener('DOMContentLoaded', () => ready(!onward.disabled));  // the meta is parsed now
   onward.addEventListener('click', () => parent.postMessage({canvas: 'next'}, location.origin));
   // Where the learner's words go: the chat while Claude reads it, else the terminal (the creator, 2026-12-11). A
   // [data-place] holds text only; its words as written are the terminal's, kept to swap back.
@@ -1480,6 +1483,7 @@
     const undo = button('Undo', undoLast), clear = button('Clear', () => { strokes.length = 0; redraw(); changed(); });
     undo.title = 'Undo the last stroke (⌘Z)';
     const send = button('Send to Claude', async () => {
+      if (window.socraticDemo) { note.textContent = 'A demo: in a session, the sketch goes to Claude.'; return; }  // canvas/demo.py
       send.disabled = true;
       const file = await sketch(canvas).catch(() => null);
       note.textContent = file ? `Sent ✓. Say what it shows in ${wordsIn === 'chat' ? `the chat ${beside ? 'to the right' : 'below'}` : 'the terminal'}.` : 'Sending failed; try again.';
