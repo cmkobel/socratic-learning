@@ -9,6 +9,8 @@ abstract: >-
 authors:
   - family-names: Kobel
     given-names: Carl M.
+  - family-names: Trgovcevic
+    given-names: Alen
 license: MIT
 repository-code: "https://gitlab.com/cm2kobel/socratic-learning"
 url: "https://gitlab.com/cm2kobel/socratic-learning"
