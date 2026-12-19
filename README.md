@@ -2,21 +2,17 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25428769.svg)](https://doi.org/10.5281/zenodo.25428769)
 
-![Decide, bet, spar, and only then "I know kung fu"; the passive upload is dropped](docs/kung-fu-earned.svg)
+**A Claude Code and OpenCode plugin for learning a scientific topic fast: a Socratic quiz in the terminal,
+beside a live canvas of interactive boards in your browser, with spaced reviews afterwards.**
 
-*"I know kung fu." (The Matrix, 1999.) Decide to learn something, and it happens: not by upload, but by
-betting, sparring and rebuilding after every miss.*
+<img src="docs/board-predict.png" width="640" alt="A board: a scatter of 150 points with three candidate lines, a, b and c; the learner has picked line b as PC1 and said fairly sure, and has yet to lock in the prediction">
 
-Learn a scientific topic fast: a Socratic conversation with Claude Code in the
-terminal, beside a browser tab (the canvas) where Claude puts interactive
-boards. On a board you recall earlier ideas from memory, commit a prediction
-with a confidence, open hints that unlock on a clock, and answer a transfer
-problem. Every action lands in a file Claude reads, so the next question
+*A board from the [PCA example](examples/pca): bet on which line is PC1 and say how sure you are. Only then
+does the board show you.*
+
+On a board you recall earlier ideas from memory, commit a prediction with a confidence, open hints that unlock
+on a clock, and answer a transfer problem. Every action lands in a file Claude reads, so the next question
 follows from your last answer.
-
-The idea: engagement, not ability, is the bottleneck. So every idea opens with
-a bet before anything is revealed, wrong answers are worked from, and
-understanding counts only once you have applied it.
 
 ## Install
 
@@ -64,6 +60,16 @@ one place for both harnesses.
 Claude starts the canvas and tells you to open <http://127.0.0.1:8642>. Sessions are kept in
 `~/socratic-sessions/<name>/` (or `$SOCRATIC_HOME`); your answers stay there, on your machine. When Claude
 Code opens and a review is due, it says so.
+
+## The idea
+
+![Decide, bet, spar, and only then "I know kung fu"; the passive upload is dropped](docs/kung-fu-earned.svg)
+
+*"I know kung fu." (The Matrix, 1999.) Decide to learn something, and it happens: not by upload, but by
+betting, sparring and rebuilding after every miss.*
+
+Engagement, not ability, is the bottleneck. So every idea opens with a bet before anything is revealed, wrong
+answers are worked from, and understanding counts only once you have applied it.
 
 ## What it runs and sends
 
