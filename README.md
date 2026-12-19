@@ -1,5 +1,7 @@
 # Socratic learning
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25428769.svg)](https://doi.org/10.5281/zenodo.25428769)
+
 ![Decide, bet, spar, and only then "I know kung fu"; the passive upload is dropped](docs/kung-fu-earned.svg)
 
 *"I know kung fu." (The Matrix, 1999.) Decide to learn something, and it happens: not by upload, but by
@@ -93,6 +95,14 @@ Everything runs on your machine, and the plugin's own code sends nothing anywher
   today's rules (its learner simulated). Browse it with `python3 canvas/server.py examples/pca`, then open
   <http://127.0.0.1:8642>.
 - `docs/design-notes.md`: why each rule exists. `CLAUDE.md`: how to work on the plugin.
+
+## Cite
+
+Kobel, C. M., & Trgovcevic, A. *socratic: Socratic learning with a live canvas* [Computer software]. Zenodo.
+https://doi.org/10.5281/zenodo.25428769
+
+That DOI always resolves to the newest release; each release has its own on
+[Zenodo](https://doi.org/10.5281/zenodo.25428769). `CITATION.cff` holds the same metadata.
 
 ## License
 
