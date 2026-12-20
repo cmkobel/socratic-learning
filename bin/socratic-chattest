@@ -307,6 +307,32 @@ scenario('monitor restart: no repeats, nothing lost', async ({mcp, ctx, page}) =
   await mcp.reply('ok');
 });
 
+scenario('two Claude sessions: one monitor holds a session\'s chat, the other stands aside', async ({page, mcp, ctx}) => {
+  // Another Claude Code window's monitor (a live process id, so it counts as running), started while this one listens.
+  const other = spawn('python3', [path.join(repo, 'canvas/chat.py'), '--watch'], {env: {...env, CLAUDE_PID: String(process.pid)}});
+  kids.add(other); other.lines = []; let buf = '';
+  other.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { other.lines.push(buf.slice(0, i)); buf = buf.slice(i + 1); } });
+  await sleep(800);
+  const heard = (m, t) => m.lines.some(l => l.includes(`"${t}"`));
+  await type(page, 'w1 one listener');
+  await until(() => heard(ctx.mon, 'w1 one listener'));
+  await sleep(500);
+  check('the monitor already listening keeps the chat; the newcomer hears nothing', heard(ctx.mon, 'w1 one listener') && !heard(other, 'w1 one listener'), JSON.stringify(other.lines));
+  const owner = path.join(SESSION, '.chat-owner');
+  fs.writeFileSync(owner, JSON.stringify({claude: String(process.pid)}));  // that window starts or resumes the session
+  await sleep(500);
+  await type(page, 'w2 the owner');
+  await until(() => heard(other, 'w2 the owner'));
+  await sleep(500);
+  check('the Claude that started the session owns its chat: its monitor hears it, the other does not', heard(other, 'w2 the owner') && !heard(ctx.mon, 'w2 the owner'), JSON.stringify(ctx.mon.lines.slice(-2)));
+  fs.unlinkSync(owner); other.kill(); kids.delete(other);  // that window closes
+  await sleep(500);
+  await type(page, 'w3 back');
+  await until(() => heard(ctx.mon, 'w3 back'));
+  check('once it is gone, the remaining monitor takes the chat back, nothing lost', heard(ctx.mon, 'w3 back'));
+  await clear(mcp);
+});
+
 scenario('two tabs see the same threads', async ({page, browser, mcp}) => {
   const p2 = await browser.newPage();
   await p2.goto(URL + '#' + (await shownBoard(page)).replace(/\.html$/, ''));

@@ -80,8 +80,23 @@ def stop(port):
     sys.exit(f"the server on port {port} did not stop")
 
 
+def claim(path):
+    """The Claude Code session that starts or resumes a session owns its chat: its monitor hears the learner, and
+    another window's monitor leaves the session alone (canvas/chat.py, "Whose"). Run by the learner (self-serve), no
+    Claude owns it."""
+    claude, f = os.environ.get("CLAUDE_PID", ""), path / ".chat-owner"
+    try:
+        if claude:
+            f.write_text(json.dumps({"claude": claude}))
+        else:
+            f.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def start(session, port):
     path = resolve(session)
+    claim(path)
     s = serving(port)
     if s and s[0] == str(path) and s[2] == hashlib.sha1(SERVER.read_bytes()).hexdigest()[:12]:
         return print(f"already serving {path} at http://127.0.0.1:{port}")

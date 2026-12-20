@@ -26,6 +26,13 @@ Which session: the one the canvas server on SOCRATIC_PORT (default 8642) serves,
 been delivered is kept in SESSION/.chat-delivered (a byte offset), so a restart of Claude Code neither repeats
 messages nor drops the ones sent while it was away.
 
+Whose: one Claude Code session's monitor serves a session's chat, never two. The offset is shared, so two monitors on
+one session raced for each message, and a window that had finished one session took the first message of a session
+another window had just started (2026-12-20). The Claude that starts or resumes a session owns its chat while it
+runs (`socratic-canvas start` writes SESSION/.chat-owner); with no owner running (self-serve, or its window closed),
+the monitor already listening keeps it while its heartbeat in SESSION/.chat-listening is fresh and its process alive.
+Any other monitor stands aside, reading nothing, until that changes.
+
 The monitor starts again on its own file's new code when it changes (a monitor otherwise runs the code it started
 with until Claude Code restarts, and a learner's answer was misread by an old one, 2026-12-18); the offsets above
 make that seamless. The MCP server does not: a new process would miss the client's handshake.
@@ -65,6 +72,7 @@ STALE_S = 30 * 60  # a flag older than this is ignored
 # and the viewer and every board then say "the chat" where they would say "the terminal". No monitor (OpenCode, a
 # session started before the chat, a monitor that died): the terminal, as before the chat.
 HEARTBEAT_S = 2.0
+HOLD_S = 3 * HEARTBEAT_S  # a listening monitor whose heartbeat is older than this no longer holds the chat
 # The board events that wake Claude: commitments and what the learner hands over. Not hints, steps or views (Claude
 # reads those in events.jsonl at its next turn); waking on each would leave no quiet time.
 WAKE = {"recall", "predict", "showme", "beliefs", "sketch", "error"}
@@ -200,6 +208,44 @@ def write_line(path, rec):
         os.write(fd, data)
     finally:
         os.close(fd)
+
+
+def alive(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True  # it exists, under another user
+    except OSError:
+        return False
+    return True
+
+
+def holder(s):
+    """The Claude Code process ("" if unknown) whose monitor holds this session's chat, or None if none does: the
+    owner that started or resumed it while that runs, else a monitor already listening, alive, with a fresh beat."""
+    def read(name):
+        try:
+            d = json.loads((s / name).read_text())
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    owner = str(read(".chat-owner").get("claude") or "")
+    if owner and alive(owner):
+        return owner
+    lis = read(".chat-listening")
+    try:
+        fresh = time.time() - (s / ".chat-listening").stat().st_mtime < HOLD_S
+    except OSError:
+        fresh = False
+    if fresh and lis.get("pid") != os.getpid() and alive(lis.get("pid")):
+        return str(lis.get("claude") or "")
+    return None
 
 
 class Chat:
@@ -372,7 +418,7 @@ def new_code():
 def watch():
     """The monitor: print every new learner message as one line, and mark it delivered in the chat. Nothing may end
     this loop: a monitor that exits leaves the session deaf to the chat until Claude Code restarts."""
-    last, elast, beat, seen, looked = None, None, (None, 0.0), set(), time.monotonic()
+    last, elast, beat, seen, looked, aside = None, None, (None, 0.0), set(), time.monotonic(), None
     while True:
         try:
             if time.monotonic() - looked >= RELOAD_S:  # between rounds, with every offset saved
@@ -380,6 +426,17 @@ def watch():
                 if new_code():
                     print("socratic-chat: chat.py changed: starting again on the new code", file=sys.stderr, flush=True)
                     os.execv(sys.executable, [sys.executable, str(SELF_PATH), *sys.argv[1:]])
+            s = chat.current()
+            h = holder(s) if s else None
+            if h is not None and h != CLAUDE:  # another Claude Code session's chat: leave it to that one
+                if s != aside:
+                    print(f"socratic-chat: {s.name} is another Claude Code session's (process {h or '?'}): "
+                          "leaving its chat to that one", file=sys.stderr, flush=True)
+                    aside = s
+                beat = (None, 0.0)
+                time.sleep(POLL_S)
+                continue
+            aside = None
             s, msgs, pos = chat.unread()
             if s and (s != beat[0] or time.monotonic() - beat[1] >= HEARTBEAT_S):
                 (s / ".chat-listening").write_text(json.dumps({"claude": CLAUDE, "pid": os.getpid()}))

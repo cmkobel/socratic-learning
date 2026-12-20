@@ -133,6 +133,9 @@ A question sits under what it asks about, the answer comes in under it, and goin
 - **A reply on another board** than the one on screen: the header says "New reply on …" and takes the learner
   there; while you work on a thread elsewhere, it says "Claude is answering on …". So answer in the thread the
   message came from, even when the learner has moved on: they will find it.
+- **One Claude Code window owns a session's chat**: the one that ran `socratic-canvas start` for it (new or resumed),
+  while it runs. Another window's monitor stands aside, so a window left open on a finished session no longer takes
+  the next session's messages (2026-12-20). To move a session to another window, resume it there.
 - **No monitor** (OpenCode, or it stopped): no thread takes input, what was said stays readable, and boards say
   "in the terminal". Messages sent meanwhile wait in `chat.jsonl` and arrive once a monitor runs again.
 - **Monospace, `C` columns wide**, like a terminal: an ASCII sketch, table or aligned layout goes in a ``` fence

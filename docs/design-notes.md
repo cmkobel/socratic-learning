@@ -421,6 +421,16 @@ Node.js, the canvas start says board tests cannot run and serves anyway.
     explanation took it out again. So the warm-up's statements are checked for a second reading before use: could
     a learner with the right model answer the other way? A clearer form asks one thing ("A contains everything
     needed to find B"). The creator agreed to the rule the same day.
+  - *One window owns a session's chat* (2026-12-20). The creator finished one session in a Claude Code window and
+    started the next in another, with the first still open. Its monitor still ran, and a monitor follows whichever
+    session the canvas serves, so both listened to the new session; their delivered offset is shared, so whichever
+    read first took the learner's first message ("This is so cool"), and it reached the window that was not running
+    the session, whose hook then wrote its status lines into that session's chat. The creator: "Yes. Fix it now."
+    So the Claude that runs `socratic-canvas start` for a session, new or resumed, owns its chat while it runs
+    (`.chat-owner`); with none running (self-serve, or its window closed), the monitor already listening keeps it
+    while its heartbeat is fresh and its process alive; any other monitor stands aside and reads nothing. Ownership
+    goes with the start rather than the first monitor to look, since an old window looks at a new session as soon
+    as the canvas switches.
   - *A finished board marks no step* (2026-12-18, the same evening). The creator, back on Q7 from Q8: "I just went
     back a board and now the last section on that board is highlighted with the lateral blue line. Should that
     really be?" The bar says where the learner is on a board; on one finished and come back to they are nowhere on
